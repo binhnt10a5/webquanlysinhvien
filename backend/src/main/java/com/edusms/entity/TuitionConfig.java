@@ -1,5 +1,6 @@
 package com.edusms.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -15,9 +16,10 @@ public class TuitionConfig {
     @Column(name = "ma_hk", nullable = false)
     private String maHK;
 
-    @Column(name = "don_gia_mot_tc", nullable = false)
+    @Column(name = "gia_mot_tin_chi", nullable = false)
     private Integer donGiaMotTC; // VND / 1 tín chỉ
 
+    @JsonIgnore
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "faculty_id", insertable = false, updatable = false)
     private Faculty faculty;

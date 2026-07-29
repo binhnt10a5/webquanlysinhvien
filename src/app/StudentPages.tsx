@@ -246,50 +246,12 @@ export function CourseRegistration({ user }: { user: AppUser }) {
   const tuitionStatus = tuition?.trangThai;
   const hasPaid = tuitionStatus === "paid" || tuitionStatus === "partial";
 
-  // ── Helper: parse tiết range "1-3" → [1,3] ──
-  const parsePeriodRange = (tietHoc: string | undefined | null): [number, number] | null => {
-    if (!tietHoc) return null;
-    try {
-      const parts = tietHoc.trim().split("-");
-      if (parts.length === 1) { const v = parseInt(parts[0]); return isNaN(v) ? null : [v, v]; }
-      if (parts.length >= 2) {
-        const s = parseInt(parts[0]), e = parseInt(parts[1]);
-        return isNaN(s) || isNaN(e) ? null : [Math.min(s, e), Math.max(s, e)];
-      }
-    } catch {}
-    return null;
-  };
-
-  // ── Compute schedule conflicts: available sections that overlap with mySections ──
-  const conflicts: Record<string, string> = {};
-  for (const avail of available) {
-    if (!avail.thu || !avail.tietHoc) continue;
-    const availRange = parsePeriodRange(avail.tietHoc);
-    if (!availRange) continue;
-    for (const mysec of mySections) {
-      if (!mysec.thu || !mysec.tietHoc) continue;
-      if (mysec.thu !== avail.thu) continue;
-      const myRange = parsePeriodRange(mysec.tietHoc);
-      if (!myRange) continue;
-      // overlap: a0 <= b1 && b0 <= a1
-      if (availRange[0] <= myRange[1] && myRange[0] <= availRange[1]) {
-        conflicts[avail.maLHP] = `Trùng lịch: Thứ ${avail.thu}, Tiết ${avail.tietHoc} với ${mysec.maLHP} (Tiết ${mysec.tietHoc})`;
-        break;
-      }
-    }
-  }
-
   const handleRegister = async (maLHP: string) => {
     const section = sections.find(s => s.maLHP === maLHP);
     const course = courseMap.get(section?.maMH ?? "");
     // Warn if full
     if ((section?.siSoHienTai ?? 0) >= (section?.siSoToiDa ?? 999)) {
       toast.error("Lớp học phần đã đầy, không thể đăng ký");
-      return;
-    }
-    // Warn if schedule conflict
-    if (conflicts[maLHP]) {
-      toast.error(conflicts[maLHP]);
       return;
     }
     setRegistering(maLHP);
@@ -445,9 +407,8 @@ export function CourseRegistration({ user }: { user: AppUser }) {
                 const full = (sec.siSoHienTai ?? 0) >= (sec.siSoToiDa ?? 999);
                 const c = courseMap.get(sec.maMH ?? "");
                 const fillPct = Math.round(((sec.siSoHienTai ?? 0) / (sec.siSoToiDa ?? 1)) * 100);
-                const hasConflict = !!conflicts[sec.maLHP];
                 return (
-                  <tr key={sec.maLHP} className={`hover:bg-muted/30 transition-colors ${hasConflict ? "bg-orange-50/50 dark:bg-orange-900/10" : ""}`}>
+                  <tr key={sec.maLHP} className="hover:bg-muted/30 transition-colors">
                     <td className="py-2 px-2 font-mono font-semibold text-primary" style={{ fontSize: "11px" }}>{sec.maLHP}</td>
                     <td className="py-2 px-2 text-foreground font-medium">{c?.tenMH ?? sec.maMH}</td>
                     <td className="py-2 px-2 text-center text-muted-foreground">{c?.soTinChi ?? "—"}</td>
@@ -467,19 +428,13 @@ export function CourseRegistration({ user }: { user: AppUser }) {
                       {c?.hocPhi ? `${c.hocPhi.toLocaleString("vi-VN")}đ` : "—"}
                     </td>
                     <td className="py-2 px-2">
-                      {hasConflict ? (
-                        <span title={conflicts[sec.maLHP]} className="px-2.5 py-1 bg-orange-100 text-orange-700 border border-orange-200 rounded-lg inline-flex items-center gap-1 whitespace-nowrap" style={{ fontSize: "11px", fontWeight: 600 }}>
-                          <AlertCircle className="w-3 h-3" /> Trùng lịch
-                        </span>
-                      ) : (
-                        <button
-                          onClick={() => handleRegister(sec.maLHP)}
-                          disabled={full || registering === sec.maLHP}
-                          className="px-2.5 py-1 bg-primary text-primary-foreground rounded-lg disabled:opacity-40 hover:opacity-90 transition-opacity whitespace-nowrap"
-                          style={{ fontSize: "11px", fontWeight: 500 }}>
-                          {registering === sec.maLHP ? "Đang ĐK..." : "Đăng ký"}
-                        </button>
-                      )}
+                      <button
+                        onClick={() => handleRegister(sec.maLHP)}
+                        disabled={full || registering === sec.maLHP}
+                        className="px-2.5 py-1 bg-primary text-primary-foreground rounded-lg disabled:opacity-40 hover:opacity-90 transition-opacity whitespace-nowrap"
+                        style={{ fontSize: "11px", fontWeight: 500 }}>
+                        {registering === sec.maLHP ? "Đang ĐK..." : "Đăng ký"}
+                      </button>
                     </td>
                   </tr>
                 );

@@ -4,6 +4,7 @@ import com.edusms.dto.ApiResponse;
 import com.edusms.entity.*;
 import com.edusms.repository.*;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import java.math.BigDecimal;
@@ -19,13 +20,33 @@ public class TuitionController {
     private final StudentRepository studentRepo;
     private final TuitionConfigRepository configRepo;
     private final SubsidyPolicyRepository policyRepo;
+    private final UserRepository userRepo;
 
     public TuitionController(TuitionRepository t, RegistrationRepository r,
                              ClassSectionRepository cs, CourseRepository cr,
                              StudentRepository sr, TuitionConfigRepository cfg,
-                             SubsidyPolicyRepository pol) {
+                             SubsidyPolicyRepository pol, UserRepository ur) {
         tuitionRepo = t; regRepo = r; classSectionRepo = cs; courseRepo = cr;
-        studentRepo = sr; configRepo = cfg; policyRepo = pol;
+        studentRepo = sr; configRepo = cfg; policyRepo = pol; userRepo = ur;
+    }
+
+    @GetMapping("/my")
+    public ResponseEntity<?> getMy() {
+        String username = (String) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        var userOpt = userRepo.findByUsername(username);
+        if (userOpt.isEmpty()) return ResponseEntity.status(404).body(ApiResponse.error("Không tìm thấy"));
+        List<Tuition> list = tuitionRepo.findByMaSV(userOpt.get().getRefId());
+        return ResponseEntity.ok(ApiResponse.ok(list.stream().map(this::buildTuitionMap).toList()));
+    }
+
+    @GetMapping("/my/{maHK}")
+    public ResponseEntity<?> getMyBySemester(@PathVariable String maHK) {
+        String username = (String) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        var userOpt = userRepo.findByUsername(username);
+        if (userOpt.isEmpty()) return ResponseEntity.status(404).body(ApiResponse.error("Không tìm thấy"));
+        var t = tuitionRepo.findByMaSVAndMaHK(userOpt.get().getRefId(), maHK);
+        if (t.isEmpty()) return ResponseEntity.status(404).body(ApiResponse.error("Chưa có"));
+        return ResponseEntity.ok(ApiResponse.ok(buildTuitionMap(t.get())));
     }
 
     @GetMapping("/semester/{maHK}")
@@ -37,8 +58,6 @@ public class TuitionController {
             studentRepo.findById(t.getMaSV()).ifPresent(s -> {
                 m.put("hoTen", s.getHoTen());
                 m.put("maLop", s.getMaLop());
-                // TODO: khi Student có field dienChinhSach thì bỏ comment dòng dưới
-                // m.put("dienChinhSach", s.getDienChinhSach());
             });
             result.add(m);
         }
@@ -48,7 +67,6 @@ public class TuitionController {
     @PostMapping("/generate/{maHK}")
     @Transactional
     public ResponseEntity<?> generateForSemester(@PathVariable String maHK) {
-        // 1. Lấy tất cả lớp HP trong học kỳ → lấy đăng ký → nhóm theo SV
         List<ClassSection> sections = classSectionRepo.findByMaHK(maHK);
         Map<String, Set<String>> svClasses = new LinkedHashMap<>();
         for (ClassSection sec : sections) {
@@ -61,7 +79,15 @@ public class TuitionController {
         if (svClasses.isEmpty())
             return ResponseEntity.ok(ApiResponse.ok(Collections.emptyList()));
 
-        // 2. Lấy chính sách giảm trừ (TODO: cần Student có dienChinhSach để áp dụng)
+        // Load all tuition configs for this semester once (cache)
+        List<TuitionConfig> allConfigs = configRepo.findByMaHK(maHK);
+        Map<Long, Integer> configMap = new LinkedHashMap<>();
+        for (TuitionConfig c : allConfigs)
+            configMap.put(c.getFacultyId(), c.getDonGiaMotTC());
+        System.out.println("=== Generate tuition for maHK=" + maHK + ", configs found=" + allConfigs.size());
+        for (TuitionConfig c : allConfigs)
+            System.out.println("  Config: facultyId=" + c.getFacultyId() + " price=" + c.getDonGiaMotTC());
+
         Map<String, Integer> policyMap = new LinkedHashMap<>();
         for (SubsidyPolicy p : policyRepo.findByActiveTrue())
             policyMap.put(p.getDienChinhSach(), p.getMucGiam());
@@ -75,8 +101,9 @@ public class TuitionController {
             Set<String> maLHPs = e.getValue();
 
             int totalTC = 0;
-            int[] donGiaTCRef = {0};
+            int donGiaTC = 0;
 
+            // Bước 1: tìm giá theo khoa của môn học
             for (String maLHP : maLHPs) {
                 Optional<ClassSection> secOpt = classSectionRepo.findById(maLHP);
                 if (secOpt.isEmpty()) continue;
@@ -86,44 +113,38 @@ public class TuitionController {
                     if (courseOpt.isPresent()) {
                         Course course = courseOpt.get();
                         totalTC += (course.getSoTinChi() != null ? course.getSoTinChi() : 0);
-                        if (donGiaTCRef[0] == 0 && course.getFacultyId() != null) {
-                            Optional<TuitionConfig> cfg =
-                                configRepo.findByFacultyIdAndMaHK(course.getFacultyId(), maHK);
-                            cfg.ifPresent(c -> donGiaTCRef[0] = c.getDonGiaMotTC());
+                        if (donGiaTC == 0 && course.getFacultyId() != null) {
+                            Integer price = configMap.get(course.getFacultyId());
+                            if (price != null) donGiaTC = price;
                         }
                     }
                 }
             }
 
-            // fallback: tìm giá theo khoa của sinh viên
-            if (donGiaTCRef[0] == 0) {
+            // Bước 2: tìm giá theo khoa của sinh viên
+            if (donGiaTC == 0) {
                 Optional<Student> svOpt = studentRepo.findById(maSV);
                 if (svOpt.isPresent() && svOpt.get().getFaculty() != null
                         && svOpt.get().getFaculty().getId() != null) {
-                    Optional<TuitionConfig> cfg =
-                        configRepo.findByFacultyIdAndMaHK(svOpt.get().getFaculty().getId(), maHK);
-                    cfg.ifPresent(c -> donGiaTCRef[0] = c.getDonGiaMotTC());
+                    Integer price = configMap.get(svOpt.get().getFaculty().getId());
+                    if (price != null) donGiaTC = price;
                 }
             }
-            if (donGiaTCRef[0] == 0) donGiaTCRef[0] = 500000;
-            int donGiaTC = donGiaTCRef[0];
 
-            // Tính học phí
+            // Bước 3: dùng config đầu tiên của học kỳ (nếu có)
+            if (donGiaTC == 0 && !configMap.isEmpty()) {
+                donGiaTC = configMap.values().iterator().next();
+            }
+
+            // Bước 4: mặc định cuối cùng
+            if (donGiaTC == 0) donGiaTC = 500000;
+            System.out.println("  SV=" + maSV + " totalTC=" + totalTC + " donGiaTC=" + donGiaTC);
+
             BigDecimal tongHocPhi = BigDecimal.valueOf(totalTC).multiply(BigDecimal.valueOf(donGiaTC));
             BigDecimal giamTru = BigDecimal.ZERO;
 
-            // TODO: khi Student có dienChinhSach thì uncomment block dưới
-            // Student sv = studentRepo.findById(maSV).orElse(null);
-            // if (sv != null && sv.getDienChinhSach() != null
-            //         && policyMap.containsKey(sv.getDienChinhSach())) {
-            //     int pct = policyMap.get(sv.getDienChinhSach());
-            //     giamTru = tongHocPhi.multiply(BigDecimal.valueOf(pct))
-            //                        .divide(BigDecimal.valueOf(100));
-            // }
-
             BigDecimal soTienPhaiDong = tongHocPhi.subtract(giamTru);
 
-            // Tạo hoặc cập nhật Tuition
             Tuition t = tuitionRepo.findByMaSVAndMaHK(maSV, maHK).orElse(new Tuition());
             t.setMaSV(maSV);
             t.setMaHK(maHK);
@@ -135,7 +156,6 @@ public class TuitionController {
             if (t.getSoTienDaDong() == null) t.setSoTienDaDong(BigDecimal.ZERO);
             t.setHanDong(hanDong);
 
-            // Trạng thái
             BigDecimal daDong = t.getSoTienDaDong();
             if (daDong.compareTo(soTienPhaiDong) >= 0) {
                 t.setTrangThai("paid");
@@ -149,7 +169,6 @@ public class TuitionController {
             result.add(tuitionRepo.save(t));
         }
 
-        // Map kết quả
         List<Map<String, Object>> mapped = new ArrayList<>();
         for (Tuition t : result) {
             Map<String, Object> m = buildTuitionMap(t);
@@ -162,7 +181,6 @@ public class TuitionController {
         return ResponseEntity.ok(ApiResponse.ok(mapped));
     }
 
-    // ─── Helper ──────────────────────────────────────────────────────────
     private Map<String, Object> buildTuitionMap(Tuition t) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", t.getId());

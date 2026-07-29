@@ -434,6 +434,7 @@ export function CourseAndCurriculumManagement({ role }: { role?: string }) {
   const isReadOnly = isStudent || isTeacher;
   const [tab, setTab] = useState<"courses" | "curriculum">(isReadOnly ? "curriculum" : "courses");
   const [courses, setCourses] = useState<CourseDTO[]>([]);
+  const [tuitionConfigs, setTuitionConfigs] = useState<TuitionConfigDTO[]>([]);
   const [faculties, setFaculties] = useState<FacultyDTO[]>([]);
   const [majors, setMajors] = useState<MajorDTO[]>([]);
   const [loading, setLoading] = useState(true);
@@ -471,6 +472,12 @@ export function CourseAndCurriculumManagement({ role }: { role?: string }) {
       setFaculties(Array.isArray(fRes) ? fRes : []);
       setMajors(Array.isArray(mRes) ? mRes : []);
       setAllCoursesForCurriculum(cRes ?? []);
+      // Load tuition configs for current semester
+      try {
+        const sems = await semesterAPI.getAll();
+        const cur = sems.find((s: any) => s.current) ?? sems[0];
+        if (cur) tuitionConfigAPI.getBySemester(cur.code).then(setTuitionConfigs).catch(() => {});
+      } catch {}
       if (isHead) {
         try { const profile = await profileAPI.get(); if (profile.facultyId) setSelectedFaculty(profile.facultyId); } catch { }
       }
@@ -678,7 +685,7 @@ export function CourseAndCurriculumManagement({ role }: { role?: string }) {
             <table className="w-full">
               <thead>
                 <tr className="border-b border-border bg-muted/30">
-                  {["Mã MH", "Tên môn học", "TC", "Số tiết", "Loại", "Khoa", "Ngành", "Học phí", ""].map(h => (
+                  {["Mã MH", "Tên môn học", "TC", "Số tiết", "Loại", "Khoa", "Ngành", ""].map(h => (
                     <th key={h} className="px-3 py-2.5 text-left text-muted-foreground font-medium text-[11px]">{h}</th>
                   ))}
                 </tr>
@@ -697,7 +704,6 @@ export function CourseAndCurriculumManagement({ role }: { role?: string }) {
                     </td>
                     <td className="px-3 py-2.5 text-muted-foreground text-[12px]">{c.faculty?.name ?? c.facultyName ?? "—"}</td>
                     <td className="px-3 py-2.5 text-muted-foreground text-[12px]">{c.maNganh || "—"}</td>
-                    <td className="px-3 py-2.5 text-muted-foreground text-[12px]">{c.hocPhi != null ? c.hocPhi.toLocaleString("vi-VN") + "đ" : "—"}</td>
                     <td className="px-3 py-2.5">
                       <div className="flex gap-2">
                         <button onClick={() => openEdit(c)} className="flex items-center gap-1 text-primary hover:underline text-[11px]"><Pencil className="w-3 h-3" /> Sửa</button>
@@ -1036,10 +1042,35 @@ export function SectionManagement() {
     setEditId(sec.maLHP); setModal("edit");
   };
 
+  // Parse "1-3" → [1,3]
+  const parsePeriod = (tiet: string): [number,number] => {
+    const parts = tiet.split('-');
+    return [Number(parts[0])||1, Number(parts[1])||Number(parts[0])||1];
+  };
+  const overlap = (a: string, b: string) => {
+    const [s1,e1] = parsePeriod(a);
+    const [s2,e2] = parsePeriod(b);
+    return s1 <= e2 && s2 <= e1;
+  };
+
   const handleSave = async () => {
     if (!form.maLHP || !form.maMH) { toast.error("Vui lòng điền mã lớp và chọn môn học"); return; }
     const isDC = courses.find(c => c.maMH === form.maMH)?.loaiMon === "DAI_CUONG";
     if (!isDC && !form.maNganh) { toast.error("Vui lòng chọn ngành (lớp được phép đăng ký)"); return; }
+
+    // ── Kiểm tra trùng lịch ──
+    const others = sections.filter(s => s.maLHP !== editId && String(s.thu) === String(form.thu) && overlap(s.tietHoc??"", form.tietHoc));
+    // Trùng giáo viên
+    if (form.maGV) {
+      const tc = others.find(s => s.maGV === form.maGV);
+      if (tc) { toast.error(`Giảng viên đã có lớp ${tc.maLHP} vào Thứ ${tc.thu} tiết ${tc.tietHoc}`); return; }
+    }
+    // Trùng phòng
+    if (form.phongHoc) {
+      const rc = others.find(s => s.phongHoc === form.phongHoc);
+      if (rc) { toast.error(`Phòng ${form.phongHoc} đã có lớp ${rc.maLHP} vào Thứ ${rc.thu} tiết ${rc.tietHoc}`); return; }
+    }
+
     const payload = { maLHP: form.maLHP, maMH: form.maMH, maGV: form.maGV, phongHoc: form.phongHoc, thu: form.thu, tietHoc: form.tietHoc, siSoToiDa: form.siSoToiDa, maNganh: isDC ? "*" : form.maNganh, isRetake: form.isRetake, maHK: semFilter };
     try {
       if (modal === "add") {

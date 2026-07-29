@@ -462,6 +462,7 @@ export interface TuitionDTO {
   id: number; maSV: string; maHK: string; soTinChi: number;
   hocPhiMotTC: number; tongHocPhi: number; giamTru: number;
   soTienPhaiDong: number; soTienDaDong: number;
+  soDu?: number; // Số dư khi đã đóng > phải đóng
   trangThai: "unpaid" | "partial" | "paid";
   hanDong: string; thoiGianCapNhat: string; ghiChu?: string;
   hoTen?: string; dienChinhSach?: string; maLop?: string;
@@ -512,6 +513,26 @@ export const subsidyPolicyAPI = {
   create:  (data: Partial<SubsidyPolicyDTO>) => http.post<SubsidyPolicyDTO>("/subsidy-policies", data),
   update:  (id: number, data: Partial<SubsidyPolicyDTO>) => http.put<SubsidyPolicyDTO>(`/subsidy-policies/${id}`, data),
   delete:  (id: number) => http.delete<void>(`/subsidy-policies/${id}`),
+};
+
+// ─── 15D. SUBSIDY APPLICATION (Đơn xin miễn giảm) ──────────────────────────
+
+export interface SubsidyApplicationDTO {
+  id: number; maSV: string; dienChinhSach: string; maHK?: string;
+  trangThai: "pending" | "approved" | "rejected";
+  giayTo?: string; ghiChu?: string;
+  ngayNop: string; ngayDuyet?: string; nguoiDuyet?: string;
+  hoTen?: string; maLop?: string; khoaHoc?: number;
+}
+
+export const subsidyApplicationAPI = {
+  apply:    (formData: FormData) =>
+    http.post<SubsidyApplicationDTO>("/subsidy/apply", formData),
+  getMy:    () => http.get<SubsidyApplicationDTO[]>("/subsidy/my"),
+  getPending: () => http.get<SubsidyApplicationDTO[]>("/subsidy/pending"),
+  getAll:    () => http.get<SubsidyApplicationDTO[]>("/subsidy/all"),
+  approve:  (id: number) => http.post<{ message: string; appliedTo: number }>(`/subsidy/${id}/approve`),
+  reject:   (id: number, ghiChu?: string) => http.post<{ message: string }>(`/subsidy/${id}/reject`, { ghiChu }),
 };
 
 // ─── 16. DOCUMENTS ───────────────────────────────────────────────────────────
@@ -689,7 +710,7 @@ export default {
   authAPI, dashboardAPI, studentAPI, teacherAPI, facultyAPI, courseAPI,
   classSectionAPI, gradeAPI, attendanceAPI, scheduleAPI, semesterAPI,
   registrationAPI, notificationAPI, profileAPI, tuitionAPI, tuitionConfigAPI,
-  subsidyPolicyAPI, documentAPI,
+  subsidyPolicyAPI, subsidyApplicationAPI, documentAPI,
   assignmentAPI, majorAPI, academicYearAPI, accountAPI, roomAPI,
   systemConfigAPI, auditLogAPI,
 };

@@ -67,7 +67,7 @@ import {
 import {
   TeacherChatInbox, TrainingChatInbox
 } from "./ChatWidget";
-import { StudentTuition, TrainingTuitionManagement } from "./TuitionPages";
+import { StudentTuition, TrainingTuitionManagement, TuitionConfigManagement } from "./TuitionPages";
 import { TeacherDocuments, StudentDocuments } from "./DocumentPages";
 import { TeacherAssignments, StudentAssignments } from "./AssignmentPages";
 import { AIAssistant } from "./AIAssistant";
@@ -121,6 +121,7 @@ function renderPage(role: AppRole, view: string, user: AppUser) {
     if (view === "graduation")       return <GraduationManagement />;
     if (view === "chat-inbox")       return <TrainingChatInbox />;
     if (view === "tuition-mgmt")    return <TrainingTuitionManagement />;
+    if (view === "tuition-config")  return <TuitionConfigManagement />;
     return <TrainingDashboard />;
   }
   if (role === "head") {

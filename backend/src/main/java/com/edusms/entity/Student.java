@@ -24,6 +24,10 @@ public class Student {
     @Column(length = 20, columnDefinition = "NVARCHAR(20)") @Builder.Default private String trangThaiHocPhi = "unpaid";
     @Column(length = 500, columnDefinition = "NVARCHAR(500)") private String ghiChu;
 
+    // Diện chính sách: HO_NGHEO, CAN_NGHEO, ... — được set khi phòng đào tạo duyệt đơn
+    @Column(length = 50, columnDefinition = "NVARCHAR(50)")
+    private String dienChinhSach;
+
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "faculty_id")
     @JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})

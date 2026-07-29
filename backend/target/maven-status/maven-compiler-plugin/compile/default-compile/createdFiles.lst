@@ -5,6 +5,7 @@ com\edusms\controller\GradeController.class
 com\edusms\entity\SubsidyPolicy.class
 com\edusms\repository\MajorRepository.class
 com\edusms\repository\AssignmentRepository.class
+com\edusms\controller\SubsidyController.class
 com\edusms\controller\CurriculumController.class
 com\edusms\entity\Semester.class
 com\edusms\repository\TuitionRepository.class
@@ -29,6 +30,7 @@ com\edusms\repository\SubmissionRepository.class
 com\edusms\entity\AuditLog.class
 com\edusms\controller\TeacherController.class
 com\edusms\repository\ExamScheduleRepository.class
+com\edusms\entity\SubsidyApplication$SubsidyApplicationBuilder.class
 com\edusms\controller\StudentController$1.class
 com\edusms\repository\DocumentRepository.class
 com\edusms\entity\AcademicYear.class
@@ -36,6 +38,7 @@ com\edusms\entity\Student$StudentBuilder.class
 com\edusms\repository\AcademicYearRepository.class
 com\edusms\repository\SemesterRepository.class
 com\edusms\entity\ExamSchedule$ExamScheduleBuilder.class
+com\edusms\repository\SubsidyApplicationRepository.class
 com\edusms\security\SecurityHelper.class
 com\edusms\controller\ClassSectionController.class
 com\edusms\controller\NotificationController.class
@@ -100,6 +103,7 @@ com\edusms\entity\Assignment.class
 com\edusms\entity\User$Role.class
 com\edusms\dto\ApiResponse.class
 com\edusms\repository\ClassSectionRepository.class
+com\edusms\entity\SubsidyApplication.class
 com\edusms\entity\User$UserBuilder.class
 com\edusms\controller\TeacherController$1.class
 com\edusms\controller\MajorController.class

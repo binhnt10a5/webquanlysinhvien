@@ -39,7 +39,8 @@ function getNav(role: UserRole): { group: string; items: NavItem[] }[] {
         { label: "Đăng ký học phần",  view: "registrations",icon: <ClipboardList className="w-4 h-4" /> },
         { label: "Lịch thi",          view: "exams",        icon: <CalendarCheck className="w-4 h-4" /> },
         { label: "Quản lý điểm",      view: "grades",       icon: <BarChart3 className="w-4 h-4" /> },
-        { label: "Học phí",           view: "tuition-mgmt", icon: <CreditCard className="w-4 h-4" /> },
+        { label: "Học phí",           view: "tuition-mgmt",  icon: <CreditCard className="w-4 h-4" /> },
+        { label: "Cấu hình học phí",  view: "tuition-config",icon: <Settings className="w-4 h-4" /> },
       ]},
       { group: "Học vụ", items: [
         { label: "Cảnh báo học tập",  view: "academic-warning", icon: <AlertTriangle className="w-4 h-4" /> },

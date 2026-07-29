@@ -10,6 +10,7 @@ D:\webquanlysinhvien-main\backend\src\main\java\com\edusms\controller\RoomContro
 D:\webquanlysinhvien-main\backend\src\main\java\com\edusms\repository\ScheduleSessionRepository.java
 D:\webquanlysinhvien-main\backend\src\main\java\com\edusms\entity\Room.java
 D:\webquanlysinhvien-main\backend\src\main\java\com\edusms\repository\SubmissionRepository.java
+D:\webquanlysinhvien-main\backend\src\main\java\com\edusms\controller\SubsidyController.java
 D:\webquanlysinhvien-main\backend\src\main\java\com\edusms\repository\RegistrationRepository.java
 D:\webquanlysinhvien-main\backend\src\main\java\com\edusms\repository\AssignmentRepository.java
 D:\webquanlysinhvien-main\backend\src\main\java\com\edusms\repository\NotificationRepository.java
@@ -35,6 +36,7 @@ D:\webquanlysinhvien-main\backend\src\main\java\com\edusms\entity\Course.java
 D:\webquanlysinhvien-main\backend\src\main\java\com\edusms\repository\ExamScheduleRepository.java
 D:\webquanlysinhvien-main\backend\src\main\java\com\edusms\controller\MajorController.java
 D:\webquanlysinhvien-main\backend\src\main\java\com\edusms\entity\Registration.java
+D:\webquanlysinhvien-main\backend\src\main\java\com\edusms\entity\SubsidyApplication.java
 D:\webquanlysinhvien-main\backend\src\main\java\com\edusms\controller\CourseController.java
 D:\webquanlysinhvien-main\backend\src\main\java\com\edusms\entity\TuitionConfig.java
 D:\webquanlysinhvien-main\backend\src\main\java\com\edusms\repository\ClassSectionRepository.java
@@ -71,6 +73,7 @@ D:\webquanlysinhvien-main\backend\src\main\java\com\edusms\dto\ApiResponse.java
 D:\webquanlysinhvien-main\backend\src\main\java\com\edusms\controller\TuitionConfigController.java
 D:\webquanlysinhvien-main\backend\src\main\java\com\edusms\entity\Grade.java
 D:\webquanlysinhvien-main\backend\src\main\java\com\edusms\repository\CurriculumRepository.java
+D:\webquanlysinhvien-main\backend\src\main\java\com\edusms\repository\SubsidyApplicationRepository.java
 D:\webquanlysinhvien-main\backend\src\main\java\com\edusms\controller\AuthController.java
 D:\webquanlysinhvien-main\backend\src\main\java\com\edusms\controller\ProfileController.java
 D:\webquanlysinhvien-main\backend\src\main\java\com\edusms\config\GlobalExceptionHandler.java
