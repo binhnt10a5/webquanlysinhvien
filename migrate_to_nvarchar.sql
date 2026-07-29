@@ -1,0 +1,176 @@
+-- ============================================================================
+-- Script chuyển đổi tất cả cột VARCHAR sang NVARCHAR để hỗ trợ tiếng Việt Unicode
+-- Chạy script này trên SQL Server Management Studio hoặc sqlcmd
+-- ============================================================================
+
+-- academic_years
+ALTER TABLE academic_years ALTER COLUMN code NVARCHAR(20) NOT NULL;
+ALTER TABLE academic_years ALTER COLUMN name NVARCHAR(50);
+ALTER TABLE academic_years ALTER COLUMN status NVARCHAR(20);
+
+-- assignments
+ALTER TABLE assignments ALTER COLUMN maLHP NVARCHAR(20);
+ALTER TABLE assignments ALTER COLUMN tieuDe NVARCHAR(200);
+ALTER TABLE assignments ALTER COLUMN maGV NVARCHAR(20);
+ALTER TABLE assignments ALTER COLUMN fileUrl NVARCHAR(200);
+ALTER TABLE assignments ALTER COLUMN trangThai NVARCHAR(20);
+
+-- attendances
+ALTER TABLE attendances ALTER COLUMN ma_lhp NVARCHAR(20) NOT NULL;
+ALTER TABLE attendances ALTER COLUMN ma_sv NVARCHAR(20) NOT NULL;
+ALTER TABLE attendances ALTER COLUMN status NVARCHAR(15) NOT NULL;
+ALTER TABLE attendances ALTER COLUMN session_date NVARCHAR(20);
+
+-- audit_logs
+ALTER TABLE audit_logs ALTER COLUMN username NVARCHAR(50);
+ALTER TABLE audit_logs ALTER COLUMN role NVARCHAR(20);
+ALTER TABLE audit_logs ALTER COLUMN hanh_dong NVARCHAR(50);
+ALTER TABLE audit_logs ALTER COLUMN chuc_nang NVARCHAR(100);
+ALTER TABLE audit_logs ALTER COLUMN ip_address NVARCHAR(50);
+ALTER TABLE audit_logs ALTER COLUMN user_agent NVARCHAR(200);
+ALTER TABLE audit_logs ALTER COLUMN ket_qua NVARCHAR(20);
+
+-- class_sections
+ALTER TABLE class_sections ALTER COLUMN maLHP NVARCHAR(20) NOT NULL;
+ALTER TABLE class_sections ALTER COLUMN maMH NVARCHAR(20) NOT NULL;
+ALTER TABLE class_sections ALTER COLUMN maGV NVARCHAR(20) NOT NULL;
+ALTER TABLE class_sections ALTER COLUMN maHK NVARCHAR(20) NOT NULL;
+ALTER TABLE class_sections ALTER COLUMN phong_hoc NVARCHAR(20);
+ALTER TABLE class_sections ALTER COLUMN thu NVARCHAR(20);
+ALTER TABLE class_sections ALTER COLUMN tiet_hoc NVARCHAR(50);
+
+-- courses
+ALTER TABLE courses ALTER COLUMN maMH NVARCHAR(20) NOT NULL;
+ALTER TABLE courses ALTER COLUMN tenMH NVARCHAR(200) NOT NULL;
+ALTER TABLE courses ALTER COLUMN faculty_name NVARCHAR(200);
+ALTER TABLE courses ALTER COLUMN hoc_phan_tien_quyet NVARCHAR(20);
+
+-- documents
+ALTER TABLE documents ALTER COLUMN maLHP NVARCHAR(20);
+ALTER TABLE documents ALTER COLUMN ten_file NVARCHAR(200);
+ALTER TABLE documents ALTER COLUMN duong_dan NVARCHAR(500);
+ALTER TABLE documents ALTER COLUMN loai_file NVARCHAR(50);
+ALTER TABLE documents ALTER COLUMN uploaded_by NVARCHAR(20);
+ALTER TABLE documents ALTER COLUMN uploader_name NVARCHAR(100);
+ALTER TABLE documents ALTER COLUMN mo_ta NVARCHAR(200);
+
+-- exam_schedules
+ALTER TABLE exam_schedules ALTER COLUMN maLHP NVARCHAR(20);
+ALTER TABLE exam_schedules ALTER COLUMN course NVARCHAR(200);
+ALTER TABLE exam_schedules ALTER COLUMN course_code NVARCHAR(20);
+ALTER TABLE exam_schedules ALTER COLUMN class_group NVARCHAR(100);
+ALTER TABLE exam_schedules ALTER COLUMN date NVARCHAR(20);
+ALTER TABLE exam_schedules ALTER COLUMN time NVARCHAR(10);
+ALTER TABLE exam_schedules ALTER COLUMN end_time NVARCHAR(10);
+ALTER TABLE exam_schedules ALTER COLUMN room NVARCHAR(20);
+ALTER TABLE exam_schedules ALTER COLUMN duration NVARCHAR(20);
+ALTER TABLE exam_schedules ALTER COLUMN type NVARCHAR(50);
+ALTER TABLE exam_schedules ALTER COLUMN supervisor NVARCHAR(200);
+ALTER TABLE exam_schedules ALTER COLUMN semester NVARCHAR(20);
+
+-- faculties
+ALTER TABLE faculties ALTER COLUMN name NVARCHAR(200) NOT NULL;
+ALTER TABLE faculties ALTER COLUMN head_teacher_id NVARCHAR(20);
+ALTER TABLE faculties ALTER COLUMN head_teacher_name NVARCHAR(200);
+
+-- grades
+ALTER TABLE grades ALTER COLUMN ma_sv NVARCHAR(20) NOT NULL;
+ALTER TABLE grades ALTER COLUMN ma_lhp NVARCHAR(20) NOT NULL;
+ALTER TABLE grades ALTER COLUMN xep_loai NVARCHAR(5);
+ALTER TABLE grades ALTER COLUMN updated_at NVARCHAR(30);
+
+-- majors
+ALTER TABLE majors ALTER COLUMN ma_nganh NVARCHAR(20);
+ALTER TABLE majors ALTER COLUMN ten_nganh NVARCHAR(100);
+ALTER TABLE majors ALTER COLUMN mo_ta NVARCHAR(200);
+
+-- notifications
+ALTER TABLE notifications ALTER COLUMN title NVARCHAR(300) NOT NULL;
+-- content đã là NVARCHAR(MAX) rồi nên bỏ qua
+ALTER TABLE notifications ALTER COLUMN type NVARCHAR(20);
+ALTER TABLE notifications ALTER COLUMN category NVARCHAR(30);
+ALTER TABLE notifications ALTER COLUMN created_at NVARCHAR(30);
+ALTER TABLE notifications ALTER COLUMN target_user_id NVARCHAR(50);
+ALTER TABLE notifications ALTER COLUMN target_role NVARCHAR(20);
+
+-- registrations
+ALTER TABLE registrations ALTER COLUMN ma_sv NVARCHAR(20) NOT NULL;
+ALTER TABLE registrations ALTER COLUMN ma_lhp NVARCHAR(20) NOT NULL;
+ALTER TABLE registrations ALTER COLUMN ngay_dang_ky NVARCHAR(20);
+
+-- rooms
+ALTER TABLE rooms ALTER COLUMN ma_phong NVARCHAR(20) NOT NULL;
+ALTER TABLE rooms ALTER COLUMN ten_phong NVARCHAR(100) NOT NULL;
+ALTER TABLE rooms ALTER COLUMN loai_phong NVARCHAR(50);
+ALTER TABLE rooms ALTER COLUMN toa NVARCHAR(50);
+ALTER TABLE rooms ALTER COLUMN tang NVARCHAR(10);
+
+-- schedule_sessions
+ALTER TABLE schedule_sessions ALTER COLUMN maLHP NVARCHAR(20);
+ALTER TABLE schedule_sessions ALTER COLUMN course NVARCHAR(200);
+ALTER TABLE schedule_sessions ALTER COLUMN course_code NVARCHAR(20);
+ALTER TABLE schedule_sessions ALTER COLUMN class_group NVARCHAR(100);
+ALTER TABLE schedule_sessions ALTER COLUMN day_of_week NVARCHAR(20);
+ALTER TABLE schedule_sessions ALTER COLUMN period NVARCHAR(30);
+ALTER TABLE schedule_sessions ALTER COLUMN room NVARCHAR(20);
+ALTER TABLE schedule_sessions ALTER COLUMN teacher NVARCHAR(200);
+ALTER TABLE schedule_sessions ALTER COLUMN weeks NVARCHAR(50);
+ALTER TABLE schedule_sessions ALTER COLUMN start_time NVARCHAR(10);
+ALTER TABLE schedule_sessions ALTER COLUMN end_time NVARCHAR(10);
+ALTER TABLE schedule_sessions ALTER COLUMN semester NVARCHAR(20);
+ALTER TABLE schedule_sessions ALTER COLUMN teacher_id NVARCHAR(20);
+
+-- semesters
+ALTER TABLE semesters ALTER COLUMN code NVARCHAR(20) NOT NULL;
+ALTER TABLE semesters ALTER COLUMN name NVARCHAR(100);
+ALTER TABLE semesters ALTER COLUMN academic_year NVARCHAR(20);
+ALTER TABLE semesters ALTER COLUMN start_date NVARCHAR(20);
+ALTER TABLE semesters ALTER COLUMN end_date NVARCHAR(20);
+ALTER TABLE semesters ALTER COLUMN registration_start NVARCHAR(20);
+ALTER TABLE semesters ALTER COLUMN registration_end NVARCHAR(20);
+ALTER TABLE semesters ALTER COLUMN status NVARCHAR(20) NOT NULL;
+
+-- students
+ALTER TABLE students ALTER COLUMN maSV NVARCHAR(20) NOT NULL;
+ALTER TABLE students ALTER COLUMN ho_ten NVARCHAR(100) NOT NULL;
+ALTER TABLE students ALTER COLUMN ngay_sinh NVARCHAR(20);
+ALTER TABLE students ALTER COLUMN gioi_tinh NVARCHAR(10);
+ALTER TABLE students ALTER COLUMN dia_chi NVARCHAR(300);
+ALTER TABLE students ALTER COLUMN email NVARCHAR(100);
+ALTER TABLE students ALTER COLUMN sdt NVARCHAR(15);
+ALTER TABLE students ALTER COLUMN ma_lop NVARCHAR(20);
+ALTER TABLE students ALTER COLUMN nganh NVARCHAR(200);
+ALTER TABLE students ALTER COLUMN cccd NVARCHAR(15);
+ALTER TABLE students ALTER COLUMN trang_thai NVARCHAR(20) NOT NULL;
+ALTER TABLE students ALTER COLUMN trang_thai_hoc_phi NVARCHAR(20);
+ALTER TABLE students ALTER COLUMN ghi_chu NVARCHAR(500);
+
+-- submissions
+ALTER TABLE submissions ALTER COLUMN maSV NVARCHAR(20);
+ALTER TABLE submissions ALTER COLUMN student_name NVARCHAR(100);
+ALTER TABLE submissions ALTER COLUMN file_url NVARCHAR(500);
+ALTER TABLE submissions ALTER COLUMN trang_thai NVARCHAR(20);
+
+-- teachers
+ALTER TABLE teachers ALTER COLUMN maGV NVARCHAR(20) NOT NULL;
+ALTER TABLE teachers ALTER COLUMN ho_ten NVARCHAR(100) NOT NULL;
+ALTER TABLE teachers ALTER COLUMN hoc_vi NVARCHAR(50);
+ALTER TABLE teachers ALTER COLUMN email NVARCHAR(100);
+ALTER TABLE teachers ALTER COLUMN sdt NVARCHAR(15);
+ALTER TABLE teachers ALTER COLUMN chuyen_nganh NVARCHAR(200);
+ALTER TABLE teachers ALTER COLUMN trang_thai NVARCHAR(20) NOT NULL;
+ALTER TABLE teachers ALTER COLUMN ghi_chu NVARCHAR(500);
+
+-- tuitions
+ALTER TABLE tuitions ALTER COLUMN maSV NVARCHAR(20);
+ALTER TABLE tuitions ALTER COLUMN maHK NVARCHAR(20);
+ALTER TABLE tuitions ALTER COLUMN trang_thai NVARCHAR(20);
+ALTER TABLE tuitions ALTER COLUMN ghi_chu NVARCHAR(200);
+
+-- users
+ALTER TABLE users ALTER COLUMN username NVARCHAR(50) NOT NULL;
+ALTER TABLE users ALTER COLUMN password NVARCHAR(255) NOT NULL;
+ALTER TABLE users ALTER COLUMN role NVARCHAR(20) NOT NULL;
+ALTER TABLE users ALTER COLUMN ref_id NVARCHAR(50);
+
+PRINT N'✅ Migration hoàn tất! Tất cả cột VARCHAR đã được chuyển sang NVARCHAR.';
