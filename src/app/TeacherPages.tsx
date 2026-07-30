@@ -1,9 +1,11 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import {
   AppUser, dashboardAPI, TeacherStats,
   classSectionAPI, ClassSectionDTO,
   scheduleAPI, ScheduleSessionDTO, ExamScheduleDTO,
   profileAPI, ProfileDTO, gradeAPI,
+  registrationAPI, studentAPI, attendanceAPI, notificationAPI,
+  type StudentDTO, type AttendanceDTO, type GradeDTO, type NotificationDTO
 } from "./services/api";
 import { CheckCircle2, XCircle, AlertCircle, Clock, BookOpen, Award, BarChart3,
   CalendarCheck, Bell, TrendingUp, ChevronDown, ChevronRight, Info,
@@ -18,6 +20,19 @@ import {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 const DAY_LABELS: Record<number, string> = { 2:"Thứ 2", 3:"Thứ 3", 4:"Thứ 4", 5:"Thứ 5", 6:"Thứ 6", 7:"Thứ 7" };
+
+function xlBadge(xl: string | null | undefined): string {
+  const map: Record<string, string> = {
+    "A": "bg-emerald-100 text-emerald-700",
+    "B+": "bg-blue-100 text-blue-700",
+    "B": "bg-violet-100 text-violet-700",
+    "C+": "bg-amber-100 text-amber-700",
+    "C": "bg-orange-100 text-orange-700",
+    "D": "bg-red-100 text-red-700",
+    "F": "bg-red-200 text-red-800",
+  };
+  return xl ? (map[xl] ?? "") : "";
+}
 
 function Spinner() {
   return (

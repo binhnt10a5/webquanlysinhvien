@@ -13,9 +13,13 @@ public class DashboardController {
     private final ClassSectionRepository classSectionRepo;
     private final RegistrationRepository regRepo;
     private final GradeRepository gradeRepo;
+    private final SemesterRepository semesterRepo;
+    private final TuitionRepository tuitionRepo;
     public DashboardController(StudentRepository s, TeacherRepository t, CourseRepository c,
-                               ClassSectionRepository cs, RegistrationRepository r, GradeRepository g) {
+                               ClassSectionRepository cs, RegistrationRepository r, GradeRepository g,
+                               SemesterRepository sem, TuitionRepository tr) {
         studentRepo=s; teacherRepo=t; courseRepo=c; classSectionRepo=cs; regRepo=r; gradeRepo=g;
+        semesterRepo=sem; tuitionRepo=tr;
     }
     @GetMapping("/stats")
     public ResponseEntity<?> stats() {
@@ -113,8 +117,31 @@ public class DashboardController {
 
             d.put("gpa", calculatedGpa);
             d.put("accumulatedCredits", calculatedCredits);
-            d.put("currentCourseCount", regRepo.findByMaSV(s.getMaSV()).size());
-            d.put("tuitionDebt", "unpaid".equals(s.getTrangThaiHocPhi()) ? 1500000 : 0);
+            var currentSem2 = semesterRepo.findByCurrentTrue();
+            if (currentSem2.isEmpty()) { var allS2 = semesterRepo.findAll(); if (!allS2.isEmpty()) { allS2.sort((x,y)->Long.compare(y.getId()!=null?y.getId():0,x.getId()!=null?x.getId():0)); currentSem2 = java.util.Optional.of(allS2.get(0)); } }
+            String curHK = currentSem2.map(com.edusms.entity.Semester::getCode).orElse(null);
+            var allRegs = regRepo.findByMaSV(s.getMaSV());
+            long cc = allRegs.size();
+            if (curHK != null) cc = allRegs.stream().filter(r->{var so=classSectionRepo.findById(r.getMaLHP());return so.isPresent()&&curHK.equals(so.get().getMaHK());}).count();
+            d.put("currentCourseCount", (int) cc);
+            var currentSem = semesterRepo.findByCurrentTrue();
+            if (currentSem.isEmpty()) { var allS = semesterRepo.findAll(); if (!allS.isEmpty()) { allS.sort((x,y)->Long.compare(y.getId()!=null?y.getId():0,x.getId()!=null?x.getId():0)); currentSem = java.util.Optional.of(allS.get(0)); } }
+            long debt = 0;
+            currentSem.map(com.edusms.entity.Semester::getCode).ifPresent(hk -> {
+                tuitionRepo.findByMaSVAndMaHK(s.getMaSV(), hk).ifPresent(t -> {
+                    long pd = t.getSoTienPhaiDong()!=null?t.getSoTienPhaiDong().longValue():0;
+                    long dd = t.getSoTienDaDong()!=null?t.getSoTienDaDong().longValue():0;
+                });
+            });
+            if (currentSem.isPresent()) {
+                var tOpt = tuitionRepo.findByMaSVAndMaHK(s.getMaSV(), currentSem.get().getCode());
+                if (tOpt.isPresent()) {
+                    long pd = tOpt.get().getSoTienPhaiDong()!=null?tOpt.get().getSoTienPhaiDong().longValue():0;
+                    long dd = tOpt.get().getSoTienDaDong()!=null?tOpt.get().getSoTienDaDong().longValue():0;
+                    debt = Math.max(0, pd - dd);
+                }
+            }
+            d.put("tuitionDebt", (int) debt);
         } else {
             d.put("gpa", 0.0); d.put("accumulatedCredits", 0);
             d.put("currentCourseCount", 0); d.put("tuitionDebt", 0);

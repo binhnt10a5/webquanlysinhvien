@@ -45,11 +45,13 @@ public class TuitionConfigController {
 
     @PostMapping
     public ResponseEntity<?> create(@RequestBody TuitionConfig config) {
-        if (configRepo.existsByFacultyIdAndMaHK(config.getFacultyId(), config.getMaHK()))
-            return ResponseEntity.status(409)
-                .body(ApiResponse.error("Khoa này đã có cấu hình giá cho học kỳ " + config.getMaHK()));
+        var existing = configRepo.findByFacultyIdAndMaHK(config.getFacultyId(), config.getMaHK());
+        if (existing.isPresent()) {
+            existing.get().setDonGiaMotTC(config.getDonGiaMotTC());
+            return ResponseEntity.ok(ApiResponse.ok("Đã cập nhật", configRepo.save(existing.get())));
+        }
         TuitionConfig saved = configRepo.save(config);
-        return ResponseEntity.ok(ApiResponse.ok(saved));
+        return ResponseEntity.ok(ApiResponse.ok("Đã thêm", saved));
     }
 
     @PutMapping("/{id}")

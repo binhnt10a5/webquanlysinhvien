@@ -1,15 +1,20 @@
 import { useState, useEffect } from "react";
 import {
   dashboardAPI, teacherAPI, classSectionAPI, profileAPI,
-  type TeacherDTO, type ClassSectionDTO, type GeneralStats
+  studentAPI, courseAPI,
+  type TeacherDTO, type ClassSectionDTO, type GeneralStats,
+  type StudentDTO, type CourseDTO
 } from "./services/api";
 import {
-  Users, School, BookMarked, BarChart3, TrendingUp, Sparkles, Clock, Award, Building
+  Users, School, BookMarked, BarChart3, TrendingUp, Sparkles, Clock, Award, Building,
+  Pencil, X, Plus, Trash2
 } from "lucide-react";
 import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid,
   PieChart, Pie, Cell
 } from "recharts";
+
+import { toast } from "sonner";
 
 // ─── Spinner ──────────────────────────────────────────────────────────────────
 

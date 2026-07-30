@@ -45,7 +45,7 @@ public class TuitionController {
         var userOpt = userRepo.findByUsername(username);
         if (userOpt.isEmpty()) return ResponseEntity.status(404).body(ApiResponse.error("Không tìm thấy"));
         var t = tuitionRepo.findByMaSVAndMaHK(userOpt.get().getRefId(), maHK);
-        if (t.isEmpty()) return ResponseEntity.status(404).body(ApiResponse.error("Chưa có"));
+        if (t.isEmpty()) { var empty = new java.util.LinkedHashMap<String,Object>(); empty.put("maHK",maHK); empty.put("trangThai","unpaid"); empty.put("soTienPhaiDong",0); empty.put("soTienDaDong",0); empty.put("tongHocPhi",0); empty.put("giamTru",0); empty.put("soTinChi",0); return ResponseEntity.ok(ApiResponse.ok(empty)); }
         return ResponseEntity.ok(ApiResponse.ok(buildTuitionMap(t.get())));
     }
 

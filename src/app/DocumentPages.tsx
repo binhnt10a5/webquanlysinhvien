@@ -319,19 +319,18 @@ export function StudentDocuments({ user: _ }: { user: AppUser }) {
   return (
     <div className="flex h-full min-h-screen bg-gray-50">
       {/* Left sidebar */}
-      <div className="w-72 bg-white border-r flex-shrink-0 overflow-y-auto">
-        <div className="p-4 border-b">
-          <h2 className="font-semibold text-gray-900">Lớp đã đăng ký</h2>
-          <p className="text-xs text-gray-500 mt-0.5">Chọn lớp để xem tài liệu</p>
+      <div className="w-64 bg-white border-r flex-shrink-0 overflow-y-auto">
+        <div className="px-3 py-3 border-b">
+          <h2 className="font-semibold text-sm text-gray-900">Lớp đã đăng ký</h2>
         </div>
         {loadingRegs ? <Spinner /> : (
-          <div className="p-2">
-            {registrations.length === 0 && <p className="text-sm text-gray-400 px-3 py-4">Chưa đăng ký lớp nào</p>}
+          <div className="p-1.5">
+            {registrations.length === 0 && <p className="text-xs text-gray-400 px-3 py-4">Chưa đăng ký lớp nào</p>}
             {registrations.map(r => (
               <button
                 key={r.id}
                 onClick={() => r.maLHP && selectClass(r.maLHP)}
-                className={`w-full text-left px-3 py-3 rounded-lg mb-1 transition-colors ${selectedClass === r.maLHP ? "bg-violet-50 text-violet-700 border border-violet-200" : "hover:bg-gray-50 text-gray-700"}`}
+                className={`w-full text-left px-3 py-2.5 rounded-lg mb-0.5 transition-colors ${selectedClass === r.maLHP ? "bg-violet-50 text-violet-700 border border-violet-200" : "hover:bg-gray-50 text-gray-700"}`}
               >
                 <p className="font-medium text-sm">{r.maLHP}</p>
                 <p className="text-xs text-gray-400 mt-0.5">{r.ngayDangKy ? `Đăng ký: ${new Date(r.ngayDangKy).toLocaleDateString("vi-VN")}` : ""}</p>
@@ -342,27 +341,27 @@ export function StudentDocuments({ user: _ }: { user: AppUser }) {
       </div>
 
       {/* Right content */}
-      <div className="flex-1 p-6 overflow-y-auto">
+      <div className="flex-1 p-3 overflow-y-auto">
         {!selectedClass ? (
-          <div className="flex flex-col items-center justify-center h-64 text-gray-400">
-            <FolderOpen className="w-16 h-16 mb-4" />
-            <p className="font-medium">Chọn lớp học phần</p>
-            <p className="text-sm mt-1">để xem tài liệu học</p>
+          <div className="flex flex-col items-center justify-center h-full text-gray-400">
+            <FolderOpen className="w-20 h-20 mb-3 opacity-30" />
+            <p className="text-base font-medium text-gray-500">Chọn lớp học phần</p>
+            <p className="text-sm mt-1 text-gray-400">để xem tài liệu học</p>
           </div>
         ) : (
           <>
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center justify-between mb-3">
               <div>
-                <h1 className="text-xl font-bold text-gray-900">Tài liệu lớp {selectedClass}</h1>
-                <p className="text-sm text-gray-500">{filteredDocs.length} tài liệu</p>
+                <h1 className="text-lg font-bold text-gray-900">Tài liệu lớp {selectedClass}</h1>
+                <p className="text-xs text-gray-500">{filteredDocs.length} tài liệu</p>
               </div>
             </div>
 
             {/* Filter tabs */}
-            <div className="flex gap-2 mb-6">
-              <Filter className="w-4 h-4 text-gray-400 mt-1.5" />
+            <div className="flex gap-1.5 mb-4">
+              <Filter className="w-4 h-4 text-gray-400 mt-1" />
               {(["all","PDF","DOCX","PPTX","Video"] as DocFilter[]).map(f => (
-                <button key={f} onClick={() => setFilter(f)} className={`px-3 py-1.5 rounded-full text-sm transition-colors ${filter === f ? "bg-violet-600 text-white" : "bg-white border text-gray-600 hover:border-violet-300"}`}>
+                <button key={f} onClick={() => setFilter(f)} className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${filter === f ? "bg-violet-600 text-white" : "bg-white border text-gray-600 hover:border-violet-300"}`}>
                   {f === "all" ? "Tất cả" : f}
                 </button>
               ))}
@@ -370,30 +369,30 @@ export function StudentDocuments({ user: _ }: { user: AppUser }) {
 
             {loadingDocs ? <Spinner /> : (
               filteredDocs.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-48 text-gray-400 bg-white rounded-xl border">
-                  <FileText className="w-12 h-12 mb-3" />
-                  <p>Chưa có tài liệu nào{filter !== "all" ? ` loại ${filter}` : ""}</p>
+                <div className="flex flex-col items-center justify-center h-40 text-gray-400 bg-white rounded-xl border">
+                  <FileText className="w-10 h-10 mb-2" />
+                  <p className="text-sm">Chưa có tài liệu nào{filter !== "all" ? ` loại ${filter}` : ""}</p>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                   {filteredDocs.map(doc => (
                     <button
                       key={doc.id}
                       onClick={() => doc.duongDan && window.open(doc.duongDan, "_blank")}
-                      className="bg-white rounded-xl border p-4 text-left hover:shadow-md hover:border-violet-300 transition-all group"
+                      className="bg-white rounded-lg border p-3 text-left hover:shadow-md hover:border-violet-300 transition-all group"
                     >
-                      <div className="flex items-start gap-3">
+                      <div className="flex items-start gap-2.5">
                         <FileIcon type={doc.loaiFile} />
                         <div className="flex-1 min-w-0">
                           <p className="font-medium text-sm text-gray-900 truncate group-hover:text-violet-700">{doc.tenFile}</p>
                           {doc.moTa && <p className="text-xs text-gray-500 mt-0.5 line-clamp-2">{doc.moTa}</p>}
-                          <div className="flex items-center gap-2 mt-2 text-xs text-gray-400">
+                          <div className="flex items-center gap-2 mt-1.5 text-xs text-gray-400">
                             <span>{fmtSize(doc.kichThuoc)}</span>
                             <span>·</span>
                             <span>{doc.createdAt ? new Date(doc.createdAt).toLocaleDateString("vi-VN") : "—"}</span>
                           </div>
                         </div>
-                        <ExternalLink className="w-4 h-4 text-gray-300 group-hover:text-violet-500 flex-shrink-0" />
+                        <ExternalLink className="w-3.5 h-3.5 text-gray-300 group-hover:text-violet-500 flex-shrink-0" />
                       </div>
                     </button>
                   ))}

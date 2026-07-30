@@ -97,7 +97,7 @@ export function StudentTuition({ user }: { user: AppUser }) {
   };
 
   if(loading)return<Spinner/>;
-  return (<div className="p-6 space-y-6 max-w-6xl mx-auto">
+  return (<div className="p-4 space-y-4">
     <div><h1 className="text-2xl font-bold text-gray-900">Học phí</h1><p className="text-gray-500 mt-1">{latest?.maHK??"Học kỳ hiện tại"}</p></div>
 
     {/* ── Cảnh báo nợ ── */}
@@ -227,7 +227,7 @@ export function TrainingTuitionManagement() {
 
   const stats=useMemo(()=>{const total=tuitions.length;const paid=tuitions.filter(t=>t.trangThai==="paid"&&(t.soTinChi??0)>0).length;const partial=tuitions.filter(t=>t.trangThai==="partial"&&(t.soTinChi??0)>0).length;const unpaid=tuitions.filter(t=>t.trangThai==="unpaid"&&(t.soTinChi??0)>0).length;const totalAmount=tuitions.reduce((s,t)=>s+(t.tongHocPhi??0),0);const totalDiscount=tuitions.reduce((s,t)=>s+(t.giamTru??0),0);const totalWithCredits=tuitions.filter(t=>(t.soTinChi??0)>0).length;const rate=totalWithCredits?Math.round((paid/totalWithCredits)*100):0;return{total,paid,partial,unpaid,totalAmount,totalDiscount,rate};},[tuitions]);
 
-  return (<div className="p-6 space-y-4 max-w-7xl mx-auto">
+  return (<div className="p-4 space-y-4">
     <div className="flex items-center justify-between">
       <div><h1 className="text-2xl font-bold text-gray-900">Quản lý Học phí</h1><p className="text-gray-500 text-sm mt-1">Theo dõi và quản lý học phí sinh viên</p></div>
       <div className="flex gap-2">
@@ -355,7 +355,7 @@ export function SubsidyReview() {
   const handleApprove=async(id:number)=>{if(!confirm("Duyệt đơn này? Học phí sẽ được tự động giảm trừ."))return;try{await subsidyApplicationAPI.approve(id);toast.success("Đã duyệt & áp dụng giảm trừ!");load();}catch(e:any){toast.error(e.message);}};
   const handleReject=async(id:number)=>{const lydo=prompt("Lý do từ chối:");if(lydo===null)return;try{await subsidyApplicationAPI.reject(id,lydo||"");toast.success("Đã từ chối");load();}catch(e:any){toast.error(e.message);}};
 
-  return (<div className="p-6 space-y-4 max-w-7xl mx-auto">
+  return (<div className="p-4 space-y-4">
     <div><h1 className="text-2xl font-bold text-gray-900">Duyệt đơn miễn giảm</h1><p className="text-gray-500 text-sm mt-1">Xét duyệt đơn xin miễn giảm học phí của sinh viên</p></div>
     <div className="bg-white rounded-xl border overflow-hidden">
       {loading?<Spinner/>:<>
@@ -409,7 +409,7 @@ export function TuitionConfigManagement() {
   const savePolicy=async()=>{if(!sForm.tenChinhSach){toast.error("Nhập tên");return;}try{if(sModal?.pol?.id)await subsidyPolicyAPI.update(sModal.pol.id,sForm);else await subsidyPolicyAPI.create(sForm);toast.success(sModal?.pol?"Cập nhật":"Đã thêm");setSModal(null);const d=await subsidyPolicyAPI.getAll();setPolicies(Array.isArray(d)?d:[]);}catch(e:any){toast.error(e.message);}};
   const delPolicy=async(id:number)=>{if(!confirm("Xóa?"))return;try{await subsidyPolicyAPI.delete(id);setPolicies(p=>p.filter(x=>x.id!==id));}catch(e:any){toast.error(e.message);}};
 
-  return (<div className="p-6 space-y-4 max-w-7xl mx-auto">
+  return (<div className="p-4 space-y-4">
     <div className="flex items-center justify-between"><h1 className="text-2xl font-bold text-gray-900">Cấu hình Học phí</h1><select value={semFilter} onChange={e=>setSemFilter(e.target.value)} className="border rounded-lg px-3 py-2 text-sm">{[...semesters].reverse().map(s=><option key={s.id} value={s.code}>{s.name}</option>)}</select></div>
     <div className="flex gap-1 bg-gray-100 rounded-lg p-1 w-fit"><button onClick={()=>setSubTab("price")} className={`px-4 py-1.5 rounded-md text-sm font-semibold transition ${subTab==="price"?"bg-white shadow-sm":"text-gray-500"}`}>💰 Giá / tín chỉ</button><button onClick={()=>setSubTab("subsidy")} className={`px-4 py-1.5 rounded-md text-sm font-semibold transition ${subTab==="subsidy"?"bg-white shadow-sm":"text-gray-500"}`}>🎗️ Chính sách giảm trừ</button></div>
 

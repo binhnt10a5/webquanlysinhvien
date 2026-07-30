@@ -33,7 +33,7 @@ public class ScheduleController {
         // Determine semester to query
         String semCode = semester;
         if (semCode == null || semCode.isBlank()) {
-            semCode = semesterRepo.findByCurrentTrue().map(Semester::getCode).orElse(null);
+            semCode = semesterRepo.findByCurrentTrue().map(Semester::getCode).orElse(null); if(semCode==null){var all=semesterRepo.findAll();if(!all.isEmpty()){all.sort((a,b)->Long.compare(b.getId()!=null?b.getId():0,a.getId()!=null?a.getId():0));semCode=all.get(0).getCode();}}
         }
 
         // Auto-sync: ensure all ClassSections have a corresponding ScheduleSession
@@ -101,8 +101,8 @@ public class ScheduleController {
         List<ExamSchedule> result;
         if (semester != null && !semester.isBlank()) result = examRepo.findBySemester(semester);
         else {
-            var cur = semesterRepo.findByCurrentTrue();
-            result = cur.map(s -> examRepo.findBySemester(s.getCode())).orElse(examRepo.findAll());
+            var curExAll= semesterRepo.findByCurrentTrue(); if(curExAll.isEmpty()){var all=semesterRepo.findAll();if(!all.isEmpty()){all.sort((a,b)->Long.compare(b.getId()!=null?b.getId():0,a.getId()!=null?a.getId():0));curExAll=java.util.Optional.of(all.get(0));}}
+            result = curExAll.map(s -> examRepo.findBySemester(s.getCode())).orElse(examRepo.findAll());
         }
         return ResponseEntity.ok(ApiResponse.ok(result));
     }
@@ -150,7 +150,7 @@ public class ScheduleController {
         boolean isStudent = auth.getAuthorities().stream()
             .anyMatch(a -> a.getAuthority().equals("ROLE_STUDENT"));
 
-        var cur = semesterRepo.findByCurrentTrue();
+        var cur = semesterRepo.findByCurrentTrue(); if(cur.isEmpty()){var all=semesterRepo.findAll();if(!all.isEmpty()){all.sort((a,b)->Long.compare(b.getId()!=null?b.getId():0,a.getId()!=null?a.getId():0));cur=java.util.Optional.of(all.get(0));}}
 
         List<ScheduleSession> result;
         if (isStudent) {
@@ -195,8 +195,8 @@ public class ScheduleController {
         boolean isStudent = auth.getAuthorities().stream()
             .anyMatch(a -> a.getAuthority().equals("ROLE_STUDENT"));
 
-        var cur = semesterRepo.findByCurrentTrue();
-        List<ExamSchedule> allExams = cur
+        var curExams= semesterRepo.findByCurrentTrue(); if(curExams.isEmpty()){var all=semesterRepo.findAll();if(!all.isEmpty()){all.sort((a,b)->Long.compare(b.getId()!=null?b.getId():0,a.getId()!=null?a.getId():0));curExams=java.util.Optional.of(all.get(0));}}
+        List<ExamSchedule> allExams = curExams
             .map(s -> examRepo.findBySemester(s.getCode()))
             .orElse(examRepo.findAll());
 

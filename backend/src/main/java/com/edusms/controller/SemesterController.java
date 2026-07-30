@@ -33,6 +33,7 @@ public class SemesterController {
         List<Semester> list;
         if (khoaHoc != null) list = semesterRepo.findByKhoaHocAndCurrentTrue(khoaHoc);
         else list = semesterRepo.findAllByCurrentTrue();
+        if (list.isEmpty()) { var all = semesterRepo.findAll(); if (!all.isEmpty()) { all.sort((a,b)->Long.compare(b.getId()!=null?b.getId():0,a.getId()!=null?a.getId():0)); list = java.util.List.of(all.get(0)); } }
         return list.isEmpty()
             ? ResponseEntity.status(404).body(ApiResponse.error("Không có học kỳ hiện tại"))
             : ResponseEntity.ok(ApiResponse.ok(list.get(0)));
