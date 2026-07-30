@@ -145,7 +145,13 @@ public class ClassSectionController {
         List<ScheduleSession> existing = scheduleRepo.findByMaLHP(cs.getMaLHP());
         ScheduleSession session = existing.isEmpty() ? new ScheduleSession() : existing.get(0);
         session.setMaLHP(cs.getMaLHP()); session.setCourse(courseName); session.setCourseCode(cs.getMaMH());
-        session.setClassGroup(cs.getMaLHP()); session.setDayOfWeek("Thứ " + cs.getThu());
+        session.setClassGroup(cs.getMaLHP());
+        String thuVal = cs.getThu();
+        if (thuVal != null && thuVal.trim().startsWith("Thứ")) {
+            session.setDayOfWeek(thuVal.trim());
+        } else {
+            session.setDayOfWeek("Thứ " + (thuVal != null ? thuVal.trim() : ""));
+        }
         session.setDayIndex(dayIdx); session.setPeriod(cs.getTietHoc()); session.setRoom(cs.getPhongHoc());
         session.setTeacher(teacherName); session.setTeacherId(cs.getMaGV());
         session.setSemester(cs.getMaHK()); session.setWeeks("1-15");

@@ -390,6 +390,8 @@ export const scheduleAPI = {
   deleteExam:    (id: number) => http.delete<void>(`/schedule/exams/${id}`),
   getMySchedule: () => http.get<ScheduleSessionDTO[]>("/schedule/my-schedule"),
   getMyExams:    () => http.get<ExamScheduleDTO[]>("/schedule/my-exams"),
+  autoSchedule:  (data: { maHK: string; maNganh?: string; facultyId?: number; khoaHoc?: number; courseCodes: string[]; siSoToiDa?: number }) =>
+    http.post<any>("/schedule/ai-auto", data),
 };
 
 // ─── 11. SEMESTERS ────────────────────────────────────────────────────────────

@@ -102,6 +102,7 @@ function renderPage(role: AppRole, view: string, user: AppUser) {
     if (view === "documents")     return <TeacherDocuments user={user} />;
     if (view === "assignments")   return <TeacherAssignments user={user} />;
     if (view === "notifications") return <RoleNotifications user={user} />;
+    if (view === "ai-assistant")  return <AIAssistant user={user} />;
     return <TeacherDashboard user={user} />;
   }
   if (role === "training") {
@@ -122,6 +123,7 @@ function renderPage(role: AppRole, view: string, user: AppUser) {
     if (view === "chat-inbox")       return <TrainingChatInbox />;
     if (view === "tuition-mgmt")    return <TrainingTuitionManagement />;
     if (view === "tuition-config")  return <TuitionConfigManagement />;
+    if (view === "ai-assistant")     return <AIAssistant user={user} />;
     return <TrainingDashboard />;
   }
   if (role === "head") {
@@ -131,6 +133,7 @@ function renderPage(role: AppRole, view: string, user: AppUser) {
     if (view === "courses")        return <CourseAndCurriculumManagement role="training" />;
     if (view === "results")        return <TrainingResults />;
     if (view === "notifications")  return <RoleNotifications user={user} />;
+    if (view === "ai-assistant")   return <AIAssistant user={user} />;
     return <HeadDashboard />;
   }
   if (role === "admin") {
@@ -138,6 +141,7 @@ function renderPage(role: AppRole, view: string, user: AppUser) {
     if (view === "notifications") return <AdminNotifications />;
     if (view === "audit-log")     return <AuditLogPage />;
     if (view === "sys-config")    return <SystemConfigPage />;
+    if (view === "ai-assistant")  return <AIAssistant user={user} />;
     return <AdminDashboard />;
   }
   return <div className="text-center py-20 text-muted-foreground">Trang không tồn tại</div>;

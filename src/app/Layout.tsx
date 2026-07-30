@@ -21,6 +21,7 @@ function getNav(role: UserRole): { group: string; items: NavItem[] }[] {
         { label: "Thông báo",              view: "notifications", icon: <Bell className="w-4 h-4" /> },
         { label: "Nhật ký hệ thống",       view: "audit-log",     icon: <ScrollText className="w-4 h-4" /> },
         { label: "Cấu hình hệ thống",      view: "sys-config",    icon: <Settings className="w-4 h-4" /> },
+        { label: "Trợ lý AI",              view: "ai-assistant",  icon: <Bot className="w-4 h-4" /> },
       ]},
     ];
     case "training": return [
@@ -48,6 +49,7 @@ function getNav(role: UserRole): { group: string; items: NavItem[] }[] {
       ]},
       { group: "Hỗ trợ SV", items: [
         { label: "Hộp thư Chat SV",   view: "chat-inbox",       icon: <MessageCircle className="w-4 h-4" /> },
+        { label: "Trợ lý AI Đào tạo", view: "ai-assistant",     icon: <Bot className="w-4 h-4" /> },
       ]},
     ];
     case "head": return [
@@ -60,6 +62,7 @@ function getNav(role: UserRole): { group: string; items: NavItem[] }[] {
       ]},
       { group: "Hệ thống", items: [
         { label: "Thông báo", view: "notifications", icon: <Bell className="w-4 h-4" /> },
+        { label: "Trợ lý AI Khoa", view: "ai-assistant", icon: <Bot className="w-4 h-4" /> },
       ]},
     ];
     case "teacher": return [
@@ -77,6 +80,7 @@ function getNav(role: UserRole): { group: string; items: NavItem[] }[] {
       { group: "Hỗ trợ sinh viên", items: [
         { label: "Hộp thư Chat SV", view: "chat-inbox",    icon: <MessageCircle className="w-4 h-4" /> },
         { label: "Thông báo",       view: "notifications", icon: <Bell className="w-4 h-4" /> },
+        { label: "Trợ lý AI Giảng dạy", view: "ai-assistant", icon: <Bot className="w-4 h-4" /> },
       ]},
     ];
     case "student": return [

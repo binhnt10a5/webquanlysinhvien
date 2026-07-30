@@ -63,6 +63,7 @@ com\edusms\repository\TeacherRepository.class
 com\edusms\entity\Room.class
 com\edusms\controller\AuditLogController.class
 com\edusms\controller\TuitionController.class
+com\edusms\controller\AISchedulingController.class
 com\edusms\entity\ScheduleSession$ScheduleSessionBuilder.class
 com\edusms\controller\CourseController.class
 com\edusms\entity\Faculty.class

@@ -13,7 +13,7 @@ import {
   Plus, Lock, LockOpen, CheckCircle2, AlertTriangle, GraduationCap, Users, BookOpen,
   CalendarDays, BarChart3, Clock, Search, Filter, X, ChevronDown, Edit3,
   FileText, Send, Eye, Download, RefreshCw, Layers, Building2, BookMarked, Pencil,
-  Trash2, UserCheck, Save, Upload, FileSpreadsheet
+  Trash2, UserCheck, Save, Upload, FileSpreadsheet, Sparkles
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -982,6 +982,226 @@ function SectionModal({ title, form, setForm, onSave, onClose, courses, teachers
   );
 }
 
+function AISchedulingModal({ onClose, courses, faculties, majors, semFilter, onSuccess }: {
+  onClose: () => void;
+  courses: CourseDTO[];
+  faculties: FacultyDTO[];
+  majors: MajorDTO[];
+  semFilter: string;
+  onSuccess: () => void;
+}) {
+  const [selectedFaculty, setSelectedFaculty] = useState<number>(0);
+  const [selectedMajor, setSelectedMajor] = useState<string>("");
+  const [khoaHoc, setKhoaHoc] = useState<number>(2024);
+  const [siSoToiDa, setSiSoToiDa] = useState<number>(40);
+  const [selectedCourses, setSelectedCourses] = useState<Set<string>>(new Set());
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<any | null>(null);
+
+  const filteredMajors = useMemo(() => {
+    if (!selectedFaculty) return [];
+    return majors.filter(m => m.faculty?.id === selectedFaculty || m.facultyId === selectedFaculty);
+  }, [selectedFaculty, majors]);
+
+  const filteredCourses = useMemo(() => {
+    if (!selectedFaculty) return [];
+    const fac = faculties.find(f => f.id === selectedFaculty);
+    if (!fac) return [];
+    return courses.filter(c => c.loaiMon === "DAI_CUONG" || c.faculty?.id === selectedFaculty || c.facultyName === fac.name);
+  }, [selectedFaculty, faculties, courses]);
+
+  const toggleCourse = (code: string) => {
+    const next = new Set(selectedCourses);
+    next.has(code) ? next.delete(code) : next.add(code);
+    setSelectedCourses(next);
+  };
+
+  const selectAll = () => {
+    setSelectedCourses(new Set(filteredCourses.map(c => c.maMH)));
+  };
+
+  const deselectAll = () => {
+    setSelectedCourses(new Set());
+  };
+
+  const handleStart = async () => {
+    if (!selectedFaculty) { toast.error("Vui lòng chọn khoa"); return; }
+    if (selectedCourses.size === 0) { toast.error("Vui lòng chọn ít nhất 1 môn học cần xếp lịch"); return; }
+    setLoading(true);
+    try {
+      const res = await scheduleAPI.autoSchedule({
+        maHK: semFilter,
+        maNganh: selectedMajor || undefined,
+        facultyId: selectedFaculty,
+        khoaHoc,
+        siSoToiDa,
+        courseCodes: Array.from(selectedCourses)
+      });
+      setResult(res);
+      toast.success("AI xếp lịch thành công!");
+      onSuccess();
+    } catch (e: any) {
+      toast.error(e.message ?? "Có lỗi khi xếp lịch");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative bg-slate-950 border border-slate-800 text-slate-100 rounded-2xl shadow-2xl w-full max-w-2xl overflow-y-auto max-h-[90vh] flex flex-col">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800 sticky top-0 bg-slate-950">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-5 h-5 text-violet-400 animate-pulse" />
+            <h3 className="font-bold text-[14px]">Xếp lịch học phần tự động bằng AI</h3>
+          </div>
+          <button onClick={onClose} className="p-1 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white"><X className="w-4 h-4" /></button>
+        </div>
+
+        <div className="p-5 space-y-4 overflow-y-auto flex-1">
+          {!result ? (
+            <>
+              <p className="text-[11px] text-slate-400">
+                AI sẽ tự động tính toán, phân phối các ca học (Thứ 2 đến Thứ 7, Tiết 1-3, 4-6, 7-9), chỉ định phòng học trống và tự động phân công giảng viên phù hợp thuộc khoa sao cho <strong>không bị trùng lịch</strong>.
+              </p>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-slate-400 block mb-1 text-[11px] font-medium">Học kỳ áp dụng</label>
+                  <input value={semFilter} className="w-full px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-slate-400 text-[12px] font-semibold" disabled />
+                </div>
+                <div>
+                  <label className="text-slate-400 block mb-1 text-[11px] font-medium">Khoa phụ trách <span className="text-red-400">*</span></label>
+                  <select value={selectedFaculty} onChange={e => { setSelectedFaculty(Number(e.target.value)); setSelectedMajor(""); setSelectedCourses(new Set()); }} className="w-full px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-slate-100 focus:outline-none focus:ring-1 focus:ring-violet-500 text-[12px]">
+                    <option value={0}>— Chọn khoa —</option>
+                    {faculties.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-slate-400 block mb-1 text-[11px] font-medium">Ngành học đăng ký (Lớp sinh viên)</label>
+                  <select value={selectedMajor} onChange={e => setSelectedMajor(e.target.value)} className="w-full px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-slate-100 focus:outline-none focus:ring-1 focus:ring-violet-500 text-[12px]" disabled={!selectedFaculty}>
+                    <option value="">— Tất cả ngành của Khoa —</option>
+                    {filteredMajors.map(m => <option key={m.id} value={m.maNganh}>{m.maNganh} - {m.tenNganh}</option>)}
+                  </select>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-slate-400 block mb-1 text-[11px] font-medium">Khóa sinh viên</label>
+                    <input type="number" value={khoaHoc} onChange={e => setKhoaHoc(Number(e.target.value))} className="w-full px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-slate-100 focus:outline-none focus:ring-1 focus:ring-violet-500 text-[12px]" />
+                  </div>
+                  <div>
+                    <label className="text-slate-400 block mb-1 text-[11px] font-medium">Sĩ số tối đa / lớp</label>
+                    <input type="number" value={siSoToiDa} onChange={e => setSiSoToiDa(Number(e.target.value))} className="w-full px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-slate-100 focus:outline-none focus:ring-1 focus:ring-violet-500 text-[12px]" />
+                  </div>
+                </div>
+              </div>
+
+              {selectedFaculty > 0 && (
+                <div className="space-y-2 border-t border-slate-800 pt-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-300 text-[11px] font-bold uppercase tracking-wider">Danh sách môn học ({filteredCourses.length})</span>
+                    <div className="flex gap-2">
+                      <button onClick={selectAll} className="text-[10px] text-violet-400 hover:underline">Chọn tất cả</button>
+                      <button onClick={deselectAll} className="text-[10px] text-slate-400 hover:underline">Bỏ chọn tất cả</button>
+                    </div>
+                  </div>
+
+                  <div className="max-h-48 overflow-y-auto border border-slate-800 rounded-lg divide-y divide-slate-900 bg-slate-900/40 px-2.5">
+                    {filteredCourses.map(c => (
+                      <label key={c.maMH} className="flex items-center gap-2.5 py-2 cursor-pointer text-slate-300 hover:text-white text-[12px]">
+                        <input type="checkbox" checked={selectedCourses.has(c.maMH)} onChange={() => toggleCourse(c.maMH)} className="w-3.5 h-3.5 rounded text-violet-600 border-slate-700 bg-slate-900 focus:ring-0 focus:ring-offset-0" />
+                        <span className="font-mono font-semibold text-violet-400 w-16 shrink-0">{c.maMH}</span>
+                        <span className="truncate flex-1">{c.tenMH}</span>
+                        {c.loaiMon === "DAI_CUONG" ? (
+                          <span className="px-1.5 py-0.5 bg-blue-900/30 text-blue-400 text-[10px] font-medium rounded-full">Đại cương</span>
+                        ) : c.loaiMon === "CO_SO_NGANH" ? (
+                          <span className="px-1.5 py-0.5 bg-amber-900/30 text-amber-400 text-[10px] font-medium rounded-full">Cơ sở</span>
+                        ) : (
+                          <span className="px-1.5 py-0.5 bg-purple-900/30 text-purple-400 text-[10px] font-medium rounded-full">Chuyên ngành</span>
+                        )}
+                      </label>
+                    ))}
+                    {filteredCourses.length === 0 && (
+                      <p className="text-xs text-slate-500 py-6 text-center italic">Không tìm thấy môn học nào thuộc khoa này</p>
+                    )}
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="space-y-4">
+              <div className="bg-emerald-950/20 border border-emerald-800/40 p-4 rounded-xl text-emerald-400">
+                <p style={{ fontSize: "14px", fontWeight: 700 }}>🎉 AI Xếp lịch tự động thành công!</p>
+                <p style={{ fontSize: "11px" }} className="mt-1 opacity-80">
+                  Đã tạo thành công <strong>{result.successCount}</strong> lớp học phần không bị trùng lịch và tự động đồng bộ sang Thời khóa biểu học kỳ.
+                  {result.failedCount > 0 && ` Có ${result.failedCount} môn không thể xếp lịch do xung đột.`}
+                </p>
+              </div>
+
+              {result.scheduled.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-slate-300 text-[11px] font-bold uppercase tracking-wider">Lớp học phần đã được xếp lịch</p>
+                  <div className="border border-slate-800 rounded-xl overflow-hidden max-h-48 overflow-y-auto">
+                    <table className="w-full text-left" style={{ fontSize: "11px" }}>
+                      <thead className="bg-slate-900 text-slate-400 sticky top-0">
+                        <tr>
+                          <th className="px-3 py-2 font-medium">Lớp học phần</th>
+                          <th className="px-3 py-2 font-medium">Môn học</th>
+                          <th className="px-3 py-2 font-medium">Giảng viên</th>
+                          <th className="px-3 py-2 font-medium">Phòng</th>
+                          <th className="px-3 py-2 font-medium">Lịch học</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-800 bg-slate-950/50">
+                        {result.scheduled.map((s: any) => (
+                          <tr key={s.maLHP} className="hover:bg-slate-900/30 text-slate-300">
+                            <td className="px-3 py-2 font-mono font-semibold text-violet-400">{s.maLHP}</td>
+                            <td className="px-3 py-2 font-medium text-white">{s.tenMH}</td>
+                            <td className="px-3 py-2">{s.giangVien}</td>
+                            <td className="px-3 py-2 text-slate-400">{s.phongHoc}</td>
+                            <td className="px-3 py-2 text-violet-400 font-semibold">{s.thu} · {s.tietHoc}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {result.failed.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-red-400 text-[11px] font-bold uppercase tracking-wider">Lớp học phần bị lỗi / Trùng lịch hoàn toàn</p>
+                  <div className="bg-red-950/10 border border-red-900/30 rounded-xl p-3 space-y-1.5">
+                    {result.failed.map((f: any) => (
+                      <p key={f.courseCode} className="text-xs text-red-300 leading-normal">
+                        • <strong>{f.courseName}</strong> ({f.courseCode}): {f.reason}
+                      </p>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="px-5 py-4 border-t border-slate-800 flex justify-end gap-2 bg-slate-950/85 sticky bottom-0">
+          {!result ? (
+            <>
+              <button onClick={onClose} className="px-4 py-1.5 border border-slate-800 hover:bg-slate-900 rounded-lg text-slate-300 transition text-[12px] font-semibold" disabled={loading}>Hủy</button>
+              <button onClick={handleStart} disabled={loading} className="flex items-center gap-1.5 px-4 py-1.5 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white rounded-lg transition text-[12px] font-semibold shadow-lg hover:shadow-violet-900/20 disabled:opacity-50">
+                <Sparkles className="w-4 h-4" /> {loading ? "AI đang xếp lịch..." : "🤖 Kích hoạt AI xếp lịch tự động"}
+              </button>
+            </>
+          ) : (
+            <button onClick={onClose} className="px-4 py-1.5 bg-violet-600 hover:bg-violet-700 text-white rounded-lg transition text-[12px] font-semibold">Hoàn tất & Đóng</button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function SectionManagement() {
   const [semesters, setSemesters] = useState<SemesterDTO[]>([]);
   const [semFilter, setSemFilter] = useState("");
@@ -995,6 +1215,7 @@ export function SectionManagement() {
   const [modal, setModal] = useState<"add"|"edit"|null>(null);
   const [editId, setEditId] = useState<string|null>(null);
   const [form, setForm] = useState<SecForm>({...defSecForm});
+  const [showAISchedule, setShowAISchedule] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -1103,11 +1324,22 @@ export function SectionManagement() {
           courses={courses} teachers={teachers} faculties={faculties} allMajors={majors} />
       )}
 
+      {showAISchedule && (
+        <AISchedulingModal onClose={() => setShowAISchedule(false)}
+          courses={courses} faculties={faculties} majors={majors} semFilter={semFilter}
+          onSuccess={() => loadSections()} />
+      )}
+
       <div className="flex items-center justify-between">
         <h2 className="text-foreground font-bold text-[16px]">Quản lý lớp học phần</h2>
-        <button onClick={openAdd} className="flex items-center gap-1.5 px-3 py-1.5 bg-primary text-primary-foreground rounded-lg hover:opacity-90 transition text-[12px] font-semibold">
-          <Plus className="w-3.5 h-3.5" /> Mở lớp mới
-        </button>
+        <div className="flex gap-2">
+          <button onClick={() => setShowAISchedule(true)} className="flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white rounded-lg transition text-[12px] font-semibold shadow-lg hover:shadow-violet-900/20">
+            <Sparkles className="w-3.5 h-3.5 animate-pulse" /> Tự động xếp lớp bằng AI
+          </button>
+          <button onClick={openAdd} className="flex items-center gap-1.5 px-3 py-1.5 bg-primary text-primary-foreground rounded-lg hover:opacity-90 transition text-[12px] font-semibold">
+            <Plus className="w-3.5 h-3.5" /> Mở lớp mới
+          </button>
+        </div>
       </div>
 
       <div className="flex gap-2">

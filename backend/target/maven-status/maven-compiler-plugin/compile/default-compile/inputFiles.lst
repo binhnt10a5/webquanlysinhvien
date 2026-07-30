@@ -4,6 +4,7 @@ D:\webquanlysinhvien-main\backend\src\main\java\com\edusms\repository\DocumentRe
 D:\webquanlysinhvien-main\backend\src\main\java\com\edusms\entity\Teacher.java
 D:\webquanlysinhvien-main\backend\src\main\java\com\edusms\controller\DocumentController.java
 D:\webquanlysinhvien-main\backend\src\main\java\com\edusms\config\DataInitializer.java
+D:\webquanlysinhvien-main\backend\src\main\java\com\edusms\controller\AISchedulingController.java
 D:\webquanlysinhvien-main\backend\src\main\java\com\edusms\security\JwtUtil.java
 D:\webquanlysinhvien-main\backend\src\main\java\com\edusms\repository\TuitionRepository.java
 D:\webquanlysinhvien-main\backend\src\main\java\com\edusms\controller\RoomController.java

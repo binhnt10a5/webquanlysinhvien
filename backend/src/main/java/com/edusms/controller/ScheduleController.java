@@ -236,7 +236,12 @@ public class ScheduleController {
         session.setCourse(courseName);
         session.setCourseCode(cs.getMaMH());
         session.setClassGroup(cs.getMaLHP());
-        session.setDayOfWeek("Thứ " + cs.getThu());
+        String thuVal = cs.getThu();
+        if (thuVal != null && thuVal.trim().startsWith("Thứ")) {
+            session.setDayOfWeek(thuVal.trim());
+        } else {
+            session.setDayOfWeek("Thứ " + (thuVal != null ? thuVal.trim() : ""));
+        }
         session.setDayIndex(dayIdx);
         session.setPeriod(cs.getTietHoc());
         session.setRoom(cs.getPhongHoc());
