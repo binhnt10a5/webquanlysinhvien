@@ -250,7 +250,7 @@ export function AdminDashboard() {
               <div key={std.maSV} className="flex items-center justify-between p-3 bg-muted/20 hover:bg-muted/40 rounded-xl transition-all">
                 <div className="flex items-center gap-3">
                   <div className="w-9 h-9 rounded-full bg-rose-500/10 text-rose-600 flex items-center justify-center font-bold text-sm">
-                    {std.hoTen.split(" ").pop()?.charAt(0)}
+                    {(std.hoTen || "?").split(" ").pop()?.charAt(0)}
                   </div>
                   <div>
                     <p style={{ fontSize: "12px", fontWeight: 600 }} className="text-foreground">{std.hoTen}</p>

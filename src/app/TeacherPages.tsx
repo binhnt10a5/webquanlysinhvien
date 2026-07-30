@@ -289,7 +289,7 @@ export function MyClasses({ user }: { user: AppUser }) {
 
   const filteredStudents = students.filter(s => {
     const q = search.toLowerCase();
-    return !q || s.hoTen.toLowerCase().includes(q) || s.maSV.toLowerCase().includes(q);
+    return !q || (s.hoTen || "").toLowerCase().includes(q) || (s.maSV || "").toLowerCase().includes(q);
   });
 
   const sec = sections.find(s => s.maLHP === selectedSection);

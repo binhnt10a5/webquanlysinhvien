@@ -326,7 +326,7 @@ export function CourseRegistration({ user }: { user: AppUser }) {
     if (myLHPs.has(s.maLHP)) return false;
     const q = search.toLowerCase();
     if (!q) return true;
-    return s.maLHP.toLowerCase().includes(q) || (s.maMH ?? "").toLowerCase().includes(q) ||
+    return (s.maLHP || "").toLowerCase().includes(q) || (s.maMH ?? "").toLowerCase().includes(q) ||
       (courseMap.get(s.maMH ?? "")?.tenMH ?? "").toLowerCase().includes(q);
   });
 
@@ -1055,7 +1055,7 @@ export function StudentProfile({ user }: { user: AppUser }) {
       <div className="bg-card rounded-xl border border-border p-6">
         <div className="flex items-center gap-4 mb-6">
           <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-violet-500 to-purple-700 flex items-center justify-center text-white font-bold" style={{ fontSize: "22px" }}>
-            {(saved.hoTen || user.name || user.username).split(" ").slice(-1)[0]?.[0]}
+            {(saved.hoTen || user.name || user.username || "?").split(" ").slice(-1)[0]?.[0]}
           </div>
           <div>
             <p style={{ fontSize: "18px", fontWeight: 700 }} className="text-foreground">{saved.hoTen || user.name || user.username}</p>

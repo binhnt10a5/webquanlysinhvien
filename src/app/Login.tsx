@@ -33,6 +33,12 @@ export function Login({ onLogin }: Props) {
       saveAuth(resp.token, user);
       onLogin(user);
     } catch (e: any) {
+      if (e.message && e.message.includes("Không thể kết nối đến máy chủ")) {
+        toast.error("Không thể kết nối đến Spring Boot. Đang tự động chuyển sang Chế độ Offline để bạn trải nghiệm...");
+        localStorage.setItem("offline_mode", "true");
+        setTimeout(() => window.location.reload(), 1500);
+        return;
+      }
       toast.error(e.message || "Sai tài khoản hoặc mật khẩu");
     } finally {
       setLoading(false);
@@ -127,9 +133,28 @@ export function Login({ onLogin }: Props) {
               <span style={{ fontSize: "16px", fontWeight: 700 }} className="text-white">EduLMS</span>
             </div>
 
-            <div className="mb-5">
-              <h3 style={{ fontSize: "20px", fontWeight: 700 }} className="text-white mb-1">Đăng nhập</h3>
-              <p style={{ fontSize: "12px" }} className="text-slate-400">Sử dụng tài khoản được cấp bởi nhà trường</p>
+            <div className="mb-5 flex items-center justify-between">
+              <div>
+                <h3 style={{ fontSize: "20px", fontWeight: 700 }} className="text-white mb-1">Đăng nhập</h3>
+                <p style={{ fontSize: "12px" }} className="text-slate-400">Sử dụng tài khoản được cấp bởi nhà trường</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const current = localStorage.getItem("offline_mode") === "true";
+                  localStorage.setItem("offline_mode", current ? "false" : "true");
+                  toast.success(current ? "Đã chuyển sang chế độ Online (Kết nối Spring Boot)" : "Đã chuyển sang chế độ Offline (Dữ liệu giả lập)");
+                  setTimeout(() => window.location.reload(), 1000);
+                }}
+                className={`px-3 py-1.5 rounded-xl border text-[11px] font-semibold transition-all flex items-center gap-1.5 ${
+                  localStorage.getItem("offline_mode") === "true"
+                    ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-400"
+                    : "bg-white/5 border-white/10 text-slate-400 hover:bg-white/10"
+                }`}
+              >
+                <div className={`w-1.5 h-1.5 rounded-full ${localStorage.getItem("offline_mode") === "true" ? "bg-emerald-400 animate-pulse" : "bg-slate-500"}`} />
+                {localStorage.getItem("offline_mode") === "true" ? "Chế độ Offline" : "Chế độ Online"}
+              </button>
             </div>
 
             <form onSubmit={handleLogin} className="space-y-4">
@@ -138,7 +163,7 @@ export function Login({ onLogin }: Props) {
                 <input
                   value={username} onChange={e => setUsername(e.target.value)}
                   placeholder="Nhập tài khoản..."
-                  className="w-full px-3 py-2.5 bg-white/8 border border-white/15 rounded-xl text-white placeholder-slate-500 outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20 transition-all"
+                  className="w-full px-3 py-2.5 bg-white/10 border border-white/20 rounded-xl text-white placeholder-slate-500 outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20 transition-all"
                   style={{ fontSize: "13px" }} autoComplete="username" disabled={loading}
                 />
               </div>
@@ -149,7 +174,7 @@ export function Login({ onLogin }: Props) {
                     value={password} onChange={e => setPassword(e.target.value)}
                     placeholder="Nhập mật khẩu..."
                     type={showPwd ? "text" : "password"}
-                    className="w-full px-3 py-2.5 pr-10 bg-white/8 border border-white/15 rounded-xl text-white placeholder-slate-500 outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20 transition-all"
+                    className="w-full px-3 py-2.5 pr-10 bg-white/10 border border-white/20 rounded-xl text-white placeholder-slate-500 outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20 transition-all"
                     style={{ fontSize: "13px" }} autoComplete="current-password" disabled={loading}
                   />
                   <button type="button" onClick={() => setShowPwd(p => !p)}
@@ -176,7 +201,7 @@ export function Login({ onLogin }: Props) {
                 <button key={q.username}
                   onClick={() => doLogin(q.username, "123456")}
                   disabled={loading}
-                  className="flex items-center gap-3 p-2.5 bg-white/5 hover:bg-white/10 border border-white/8 hover:border-white/15 rounded-xl transition-all text-left disabled:opacity-50">
+                  className="flex items-center gap-3 p-2.5 bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 rounded-xl transition-all text-left disabled:opacity-50">
                   <div className={`w-8 h-8 rounded-lg bg-gradient-to-br ${q.color} flex items-center justify-center shrink-0`}>
                     <span className="text-white">{q.icon}</span>
                   </div>

@@ -242,7 +242,7 @@ export function HeadTeacherManagement() {
               <div className="flex items-start gap-3">
                 <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center shrink-0">
                   <span style={{ fontSize: "14px", fontWeight: 700, color: "white" }}>
-                    {t.hoTen.split(" ").slice(-1)[0]?.slice(0, 2).toUpperCase()}
+                    {(t.hoTen || "").split(" ").slice(-1)[0]?.slice(0, 2).toUpperCase() || "?"}
                   </span>
                 </div>
                 <div className="flex-1 min-w-0">

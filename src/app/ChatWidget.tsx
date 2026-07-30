@@ -509,7 +509,7 @@ function ChatBubble({ msg, isMe }: { msg: ChatMessage; isMe: boolean }) {
             ? "bg-emerald-50 border border-emerald-200 text-foreground rounded-tl-sm"
             : "bg-blue-50 border border-blue-200 text-foreground rounded-tl-sm"
         }`}>
-          {msg.text.split(/\*\*(.*?)\*\*/).map((part, i) =>
+          {(msg.text || "").split(/\*\*(.*?)\*\*/).map((part, i) =>
             i % 2 === 1 ? <strong key={i}>{part}</strong> : part
           )}
         </div>
@@ -1127,7 +1127,7 @@ export function StudentChatInbox({ user }: { user: AppUser }) {
                           ? "bg-emerald-50 text-foreground border border-emerald-100 rounded-tl-sm font-normal"
                           : "bg-blue-50 text-foreground border border-blue-100 rounded-tl-sm font-normal"
                       }`}>
-                        {msg.text.split(/\*(.*?)\*/).map((part, i) =>
+                        {(msg.text || "").split(/\*(.*?)\*/).map((part, i) =>
                           i % 2 === 1 ? <strong key={i} className="font-semibold">{part}</strong> : part
                         )}
                       </div>

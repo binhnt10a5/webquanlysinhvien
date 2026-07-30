@@ -131,7 +131,7 @@ export function Layout({ role, userName, view, onViewChange, onLogout, children 
     else document.documentElement.classList.remove("dark");
     localStorage.setItem("dark_mode", darkMode ? "1" : "0");
   }, [darkMode]);
-  const initials = userName.trim().split(" ").slice(-1)[0]?.slice(0, 2).toUpperCase() || "??";
+  const initials = (userName || "").trim().split(" ").slice(-1)[0]?.slice(0, 2).toUpperCase() || "??";
 
   return (
     <div className="flex h-screen bg-background overflow-hidden">
@@ -157,7 +157,7 @@ export function Layout({ role, userName, view, onViewChange, onLogout, children 
                 const active = view === item.view;
                 return (
                   <button key={item.view} onClick={() => onViewChange(item.view)}
-                    className={`w-full flex items-center gap-2.5 px-2 py-2 rounded-lg transition-all relative ${active ? "bg-sidebar-accent text-white" : "text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"}`}
+                    className={`w-full flex items-center ${collapsed ? "justify-center px-0" : "gap-2.5 px-2"} py-2 rounded-lg transition-all relative ${active ? "bg-sidebar-accent text-white" : "text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"}`}
                     title={collapsed ? item.label : undefined}>
                     <span className={active ? "text-violet-300" : ""}>{item.icon}</span>
                     {!collapsed && <span style={{ fontSize: "12px", fontWeight: active ? 600 : 400 }} className="truncate">{item.label}</span>}

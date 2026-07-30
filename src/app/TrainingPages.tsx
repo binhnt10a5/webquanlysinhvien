@@ -1,10 +1,18 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import {
   dashboardAPI, semesterAPI, classSectionAPI, studentAPI,
-  type SemesterDTO, type ClassSectionDTO, type StudentDTO, type GeneralStats
+  courseAPI, curriculumAPI, tuitionConfigAPI, facultyAPI, majorAPI, profileAPI,
+  teacherAPI, scheduleAPI, gradeAPI, registrationAPI, roomAPI, tuitionAPI, subsidyPolicyAPI,
+  type SemesterDTO, type ClassSectionDTO, type StudentDTO, type GeneralStats,
+  type CourseDTO, type CurriculumDTO, type TuitionConfigDTO, type FacultyDTO, type MajorDTO,
+  type TeacherDTO, type ScheduleSessionDTO, type GradeDTO, type ExamScheduleDTO,
+  type RoomDTO, type TuitionDTO, type SubsidyPolicyDTO
 } from "./services/api";
 import { BookOpen, Users, AlertCircle, Award, Calendar, BarChart3, TrendingUp,
-  Clock, CheckCircle, ChevronRight, HelpCircle, GraduationCap, Building, Sparkles, Search } from "lucide-react";
+  Clock, CheckCircle, ChevronRight, HelpCircle, GraduationCap, Building, Sparkles, Search,
+  Plus, X, Pencil, Trash2, Upload, FileSpreadsheet, Lock, LockOpen, Save, Send,
+  AlertTriangle, Eye, RefreshCw } from "lucide-react";
+import { toast } from "sonner";
 import {
   ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid,
   BarChart, Bar, Cell, PieChart, Pie, Legend
@@ -581,7 +589,7 @@ export function CourseAndCurriculumManagement({ role }: { role?: string }) {
     setEditId(c.maMH); setModal("edit");
   };
 
-      const handleSave = async () => {
+  const handleSave = async () => {
     if (!form.maMH.trim() || !form.tenMH.trim()) { toast.error("Vui lòng nhập mã và tên môn học"); return; }
     const data: CourseDTO = {
       maMH: form.maMH.trim(), tenMH: form.tenMH.trim(),
@@ -615,7 +623,9 @@ export function CourseAndCurriculumManagement({ role }: { role?: string }) {
         await curriculumAPI.add({ maMH, maNganh: mn, loaiMon, hocKy: 1, batBuoc: true });
       } catch { /* ignore duplicates */ }
     }
-  };const handleDelete = async (maMH: string) => {
+  };
+
+  const handleDelete = async (maMH: string) => {
     if (!confirm(`Xóa môn học ${maMH}?`)) return;
     try { await courseAPI.delete(maMH); toast.success("Đã xóa môn học"); loadCourses(); }
     catch (e: any) { toast.error(e.message ?? "Lỗi khi xóa"); }
@@ -1324,7 +1334,7 @@ export function SectionManagement() {
 
   const filtered = sections.filter(s => {
     const q = search.toLowerCase();
-    return !q || s.maLHP.toLowerCase().includes(q) || (s.maMH ?? "").toLowerCase().includes(q) || (s.maGV ?? "").toLowerCase().includes(q);
+    return !q || (s.maLHP || "").toLowerCase().includes(q) || (s.maMH ?? "").toLowerCase().includes(q) || (s.maGV ?? "").toLowerCase().includes(q);
   });
 
   const openAdd = () => { setForm({...defSecForm}); setModal("add"); };
@@ -3322,7 +3332,7 @@ export function TuitionConfigManagement() {
                 {configs.map(c => (
                   <tr key={c.id} className="hover:bg-muted/20">
                     <td className="px-3 py-2.5 font-medium text-foreground">{c.facultyName ?? `Khoa #${c.facultyId}`}</td>
-                    <td className="px-3 py-2.5 font-semibold text-emerald-600">{c.donGiaMotTC.toLocaleString()}đ</td>
+                    <td className="px-3 py-2.5 font-semibold text-emerald-600">{(c.donGiaMotTC ?? 0).toLocaleString()}đ</td>
                     <td className="px-3 py-2.5 text-muted-foreground">{c.maHK}</td>
                     <td className="px-3 py-2.5">
                       <div className="flex gap-2">
@@ -3459,6 +3469,7 @@ export function TuitionConfigManagement() {
           </div>
         </div>
       )}
+
     </div>
   );
 }
@@ -3544,7 +3555,7 @@ export function TuitionManagement() {
     });
     if (search) {
       const q = search.toLowerCase();
-      list = list.filter(t => t.maSV.toLowerCase().includes(q) || (t.hoTen ?? "").toLowerCase().includes(q));
+      list = list.filter(t => (t.maSV || "").toLowerCase().includes(q) || (t.hoTen ?? "").toLowerCase().includes(q));
     }
     return list;
   }, [tuitions, students, search]);
@@ -3599,7 +3610,7 @@ export function TuitionManagement() {
           { label: "Tổng tiền", val: `${stats.totalAmount.toLocaleString()}đ`, cls: "bg-violet-50 border-violet-200 text-violet-800" },
           { label: "Giảm trừ", val: `${stats.totalDiscount.toLocaleString()}đ`, cls: "bg-orange-50 border-orange-200 text-orange-800" },
         ].map((c, i) => (
-          <div key={i} className={`rounded-xl border p-3 ${c.cls.split(" ")[0]} ${c.cls.split(" ")[1]}`}>
+          <div key={i} className={`rounded-xl border p-3 ${c.cls}`}>
             <div className="text-[10px] opacity-70 uppercase tracking-wide">{c.label}</div>
             <div className="text-[18px] font-bold">{c.val}</div>
           </div>
