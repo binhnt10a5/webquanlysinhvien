@@ -5,7 +5,7 @@ import {
   PhoneCall, LifeBuoy, Plus, Edit3, Save, UserCheck
 } from "lucide-react";
 import { toast } from "sonner";
-import type { AppUser } from "./services/api";
+import { type AppUser, scheduleAPI, teacherAPI } from "./services/api";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -743,7 +743,7 @@ export function StudentChatInbox({ user }: { user: AppUser }) {
         id: uid(),
         sender: "bot",
         senderName: "Hệ thống",
-        text: `⚡ Câu hỏi của bạn đã được chuyển trực tiếp đến Giảng viên **\**. Giảng viên sẽ nhận được thông báo và trả lời bạn trong thời gian sớm nhất.`,
+        text: `⚡ Câu hỏi của bạn đã được chuyển trực tiếp đến Giảng viên **${teacherName}**. Giảng viên sẽ nhận được thông báo và trả lời bạn trong thời gian sớm nhất.`,
         timestamp: nowISO(),
         isBot: true
       };
@@ -822,7 +822,7 @@ export function StudentChatInbox({ user }: { user: AppUser }) {
               <button
                 key={tab.id}
                 onClick={() => setRecipientFilter(tab.id)}
-                className={`flex-1 py-1 rounded text-[10px] font-medium transition-colors \${
+                className={`flex-1 py-1 rounded text-[10px] font-medium transition-colors ${
                   recipientFilter === tab.id ? "bg-white text-violet-600 shadow-sm font-semibold" : "text-muted-foreground hover:bg-muted"
                 }`}
               >
@@ -840,7 +840,7 @@ export function StudentChatInbox({ user }: { user: AppUser }) {
               <button
                 key={tab.id}
                 onClick={() => setStatusFilter(tab.id)}
-                className={`flex-1 py-1 rounded text-[10px] font-medium transition-colors \${
+                className={`flex-1 py-1 rounded text-[10px] font-medium transition-colors ${
                   statusFilter === tab.id ? "bg-white text-violet-600 shadow-sm font-semibold" : "text-muted-foreground hover:bg-muted"
                 }`}
               >
@@ -867,11 +867,11 @@ export function StudentChatInbox({ user }: { user: AppUser }) {
                 <div
                   key={t.id}
                   onClick={() => handleOpenTicket(t.id)}
-                  className={`flex items-start gap-3 px-4 py-3.5 border-b border-border cursor-pointer transition-colors relative \${
+                  className={`flex items-start gap-3 px-4 py-3.5 border-b border-border cursor-pointer transition-colors relative ${
                     activeId === t.id ? "bg-violet-50/70 border-l-2 border-l-violet-600" : "hover:bg-muted/20"
                   }`}
                 >
-                  <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 font-bold text-xs \${
+                  <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 font-bold text-xs ${
                     isTeacher ? "bg-emerald-100 text-emerald-700" : "bg-blue-100 text-blue-700"
                   }`}>
                     {isTeacher ? "GV" : "ĐT"}
@@ -921,7 +921,7 @@ export function StudentChatInbox({ user }: { user: AppUser }) {
                         setRecipientType("training");
                         setCategory("Đăng ký HP");
                       }}
-                      className={`flex flex-col items-center justify-center p-3 border rounded-lg transition-all text-center gap-1 \${
+                      className={`flex flex-col items-center justify-center p-3 border rounded-lg transition-all text-center gap-1 ${
                         recipientType === "training"
                           ? "border-violet-500 bg-violet-50/40 text-violet-700 font-semibold shadow-sm"
                           : "border-border text-muted-foreground hover:bg-muted/40"
@@ -937,7 +937,7 @@ export function StudentChatInbox({ user }: { user: AppUser }) {
                         setRecipientType("teacher");
                         setCategory("Môn học");
                       }}
-                      className={`flex flex-col items-center justify-center p-3 border rounded-lg transition-all text-center gap-1 \${
+                      className={`flex flex-col items-center justify-center p-3 border rounded-lg transition-all text-center gap-1 ${
                         recipientType === "teacher"
                           ? "border-emerald-500 bg-emerald-50/40 text-emerald-700 font-semibold shadow-sm"
                           : "border-border text-muted-foreground hover:bg-muted/40"
@@ -1102,8 +1102,8 @@ export function StudentChatInbox({ user }: { user: AppUser }) {
                 const isTeacher = msg.sender === "teacher";
                 const isTraining = msg.sender === "training";
                 return (
-                  <div key={msg.id} className={`flex gap-3 \${isMe ? "flex-row-reverse" : "flex-row"}`}>
-                    <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 text-xs font-bold \${
+                  <div key={msg.id} className={`flex gap-3 ${isMe ? "flex-row-reverse" : "flex-row"}`}>
+                    <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 text-xs font-bold ${
                       isMe 
                         ? "bg-violet-600 text-white" 
                         : isBot 
@@ -1114,11 +1114,11 @@ export function StudentChatInbox({ user }: { user: AppUser }) {
                     }`}>
                       {isMe ? <UserIcon className="w-4 h-4" /> : isBot ? <Bot className="w-4 h-4" /> : isTeacher ? <UserCheck className="w-4 h-4" /> : <PhoneCall className="w-4 h-4" />}
                     </div>
-                    <div className={`max-w-[70%] flex flex-col \${isMe ? "items-end" : "items-start"}`}>
+                    <div className={`max-w-[70%] flex flex-col ${isMe ? "items-end" : "items-start"}`}>
                       <span className="text-[10px] text-muted-foreground mb-1">
                         {msg.senderName} · {fmtTime(msg.timestamp)}
                       </span>
-                      <div className={`px-4 py-2.5 rounded-2xl text-[11.5px] leading-relaxed shadow-sm \${
+                      <div className={`px-4 py-2.5 rounded-2xl text-[11.5px] leading-relaxed shadow-sm ${
                         isMe
                           ? "bg-violet-600 text-white rounded-tr-sm"
                           : isBot
@@ -1215,7 +1215,7 @@ export function TeacherChatInbox({ user }: { user: AppUser }) {
   const bottomRef = useRef<HTMLDivElement>(null);
 
   // Teacher sees: escalated_teacher or escalated_training (if training role)
-  const myQueue = tickets.filter(t => (t.status === "escalated_teacher" && t.assignedTo === user.refId) || (t.escalateTo === "teacher" && t.assignedTo === user.refId));
+  const myQueue = tickets.filter(t => t.escalateTo === "teacher" && (!t.assignedTo || t.assignedTo === user.refId));
 
   const filtered = myQueue.filter(t => {
     if (filter === "unread" && t.unreadByStaff === 0) return false;
