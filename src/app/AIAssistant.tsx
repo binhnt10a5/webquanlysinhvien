@@ -786,7 +786,7 @@ export function AIAssistant({ user }: { user: AppUser }) {
                   <div className="flex items-center justify-between gap-2 mt-2.5 pt-1.5 border-t border-white/5 text-[10px] text-slate-500">
                     <div className="flex items-center gap-1">
                       <Clock className="w-3 h-3" />
-                      {new Date(msg.timestamp).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: \"2-digit\" })}
+                      {new Date(msg.timestamp).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}
                     </div>
                     {msg.role === "assistant" && (
                       <button 

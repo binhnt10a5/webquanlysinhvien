@@ -65,7 +65,7 @@ import {
 
 // ── Chat
 import {
-  TeacherChatInbox, TrainingChatInbox
+  TeacherChatInbox, TrainingChatInbox, StudentChatInbox
 } from "./ChatWidget";
 import { StudentTuition, TrainingTuitionManagement, TuitionConfigManagement } from "./TuitionPages";
 import { TeacherDocuments, StudentDocuments } from "./DocumentPages";
@@ -88,6 +88,7 @@ function renderPage(role: AppRole, view: string, user: AppUser) {
     if (view === "tuition")       return <StudentTuition user={user} />;
     if (view === "documents")     return <StudentDocuments user={user} />;
     if (view === "assignments")   return <StudentAssignments user={user} />;
+    if (view === "chat-inbox")    return <StudentChatInbox user={user} />;
     if (view === "ai-assistant")  return <AIAssistant user={user} />;
     return <StudentDashboard user={user} />;
   }

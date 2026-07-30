@@ -518,6 +518,692 @@ function ChatBubble({ msg, isMe }: { msg: ChatMessage; isMe: boolean }) {
   );
 }
 
+
+// ─── STUDENT CHAT INBOX (FULL PAGE) ──────────────────────────────────────────
+
+interface TeacherOption {
+  id: string;
+  name: string;
+  course?: string;
+  dept?: string;
+}
+
+export function StudentChatInbox({ user }: { user: AppUser }) {
+  const [tickets, setTickets] = useState<ChatTicket[]>(loadTickets);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [input, setInput] = useState("");
+  
+  // Filters and search
+  const [search, setSearch] = useState("");
+  const [recipientFilter, setRecipientFilter] = useState<"all" | "training" | "teacher">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "open" | "resolved">("all");
+  
+  // New ticket form states
+  const [isCreating, setIsCreating] = useState(false);
+  const [recipientType, setRecipientType] = useState<"training" | "teacher">("training");
+  const [selectedTeacherId, setSelectedTeacherId] = useState("");
+  const [category, setCategory] = useState("Lịch học");
+  const [subject, setSubject] = useState("");
+  const [question, setQuestion] = useState("");
+  
+  // Teachers list
+  const [myTeachers, setMyTeachers] = useState<TeacherOption[]>([]);
+  const [allTeachers, setAllTeachers] = useState<TeacherOption[]>([]);
+  
+  const bottomRef = useRef<HTMLDivElement>(null);
+  const [autoReplies] = useState<AutoReply[]>(loadAutoReplies);
+
+  // Sync tickets in real-time
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setTickets(loadTickets());
+    }, 2000);
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === "chat_tickets") {
+        setTickets(loadTickets());
+      }
+    };
+    window.addEventListener("storage", handleStorage);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, []);
+
+  // Scroll to bottom on active ticket change or new message
+  const activeTicket = tickets.find(t => t.id === activeId);
+  useEffect(() => {
+    if (bottomRef.current) {
+      bottomRef.current.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [activeTicket?.messages.length, isCreating]);
+
+  // Load teachers list
+  useEffect(() => {
+    scheduleAPI.getMySchedule()
+      .then(res => {
+        if (res && res.length > 0) {
+          const unique: Record<string, TeacherOption> = {};
+          res.forEach(s => {
+            if (s.teacherId && s.teacher) {
+              unique[s.teacherId] = {
+                id: s.teacherId,
+                name: s.teacher,
+                course: s.course ?? s.courseCode ?? "Môn học"
+              };
+            }
+          });
+          setMyTeachers(Object.values(unique));
+        }
+      })
+      .catch(err => console.error("Error fetching my schedule:", err));
+
+    teacherAPI.getAll({ size: 100 })
+      .then(res => {
+        if (res && res.content) {
+          setAllTeachers(res.content.map(t => ({
+            id: t.maGV,
+            name: t.hoTen,
+            dept: t.chuyenNganh ?? t.faculty?.name
+          })));
+        }
+      })
+      .catch(err => console.error("Error fetching all teachers:", err));
+  }, []);
+
+  // Filter student's tickets
+  const myTickets = tickets.filter(t => t.studentId === user.refId);
+  const filteredTickets = myTickets.filter(t => {
+    // Search filter
+    const matchSearch = !search || 
+      t.subject.toLowerCase().includes(search.toLowerCase()) ||
+      (t.messages[t.messages.length - 1]?.text ?? "").toLowerCase().includes(search.toLowerCase());
+    
+    // Recipient filter
+    const matchRecipient = recipientFilter === "all" || t.escalateTo === recipientFilter;
+    
+    // Status filter
+    let matchStatus = true;
+    if (statusFilter === "open") {
+      matchStatus = t.status !== "resolved" && t.status !== "closed";
+    } else if (statusFilter === "resolved") {
+      matchStatus = t.status === "resolved" || t.status === "closed";
+    }
+
+    return matchSearch && matchRecipient && matchStatus;
+  });
+
+  const handleOpenTicket = (id: string) => {
+    // Mark as read by student
+    const all = loadTickets().map(t => t.id === id ? { ...t, unreadByStudent: 0 } : t);
+    saveTickets(all);
+    setTickets(all);
+    setActiveId(id);
+    setIsCreating(false);
+  };
+
+  const handleSendReply = () => {
+    if (!input.trim() || !activeTicket) return;
+    
+    const msg: ChatMessage = {
+      id: uid(),
+      sender: "user",
+      senderName: user.name ?? user.username,
+      text: input.trim(),
+      timestamp: nowISO()
+    };
+
+    const all = loadTickets().map(t => {
+      if (t.id === activeTicket.id) {
+        return {
+          ...t,
+          messages: [...t.messages, msg],
+          updatedAt: nowISO(),
+          unreadByStaff: t.unreadByStaff + 1,
+          unreadByStudent: 0,
+          status: (t.status === "resolved" || t.status === "closed") ? "open" as TicketStatus : t.status
+        };
+      }
+      return t;
+    });
+
+    saveTickets(all);
+    setTickets(all);
+    setInput("");
+  };
+
+  const handleCreateTicket = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!subject.trim() || !question.trim()) {
+      toast.error("Vui lòng điền đầy đủ chủ đề và nội dung câu hỏi");
+      return;
+    }
+
+    const firstMsg: ChatMessage = {
+      id: uid(),
+      sender: "user",
+      senderName: user.name ?? user.username,
+      text: question.trim(),
+      timestamp: nowISO()
+    };
+
+    let ticket: ChatTicket;
+    
+    if (recipientType === "training") {
+      // Find auto reply for training questions
+      const reply = findAutoReply(question, autoReplies);
+      const botMsg: ChatMessage = {
+        id: uid(),
+        sender: "bot",
+        senderName: "Trợ lý tự động",
+        text: reply?.reply ?? FALLBACK_REPLY,
+        timestamp: nowISO(),
+        isBot: true
+      };
+
+      const hasReply = !!reply;
+      const status: TicketStatus = hasReply && !reply.escalate ? "bot_answered" : "escalated_training";
+      const escalateTo: EscalateTarget = hasReply ? reply.escalate : "training";
+
+      const systemMsg: ChatMessage | null = escalateTo === "training" ? {
+        id: uid(),
+        sender: "bot",
+        senderName: "Hệ thống",
+        text: "⚡ Câu hỏi của bạn đã được chuyển đến **Phòng Đào tạo**. Vui lòng chờ phản hồi từ các cán bộ đào tạo.",
+        timestamp: nowISO(),
+        isBot: true
+      } : null;
+
+      ticket = {
+        id: uid(),
+        studentId: user.refId,
+        studentName: user.name ?? user.username,
+        subject: subject.trim(),
+        status,
+        escalateTo,
+        createdAt: nowISO(),
+        updatedAt: nowISO(),
+        messages: [firstMsg, botMsg, ...(systemMsg ? [systemMsg] : [])],
+        category: reply?.category ?? category,
+        priority: "medium",
+        unreadByStaff: escalateTo ? 1 : 0,
+        unreadByStudent: 0
+      };
+    } else {
+      // Direct question to a specific teacher
+      if (!selectedTeacherId) {
+        toast.error("Vui lòng chọn giảng viên muốn gửi câu hỏi");
+        return;
+      }
+      const teacherName = myTeachers.find(t => t.id === selectedTeacherId)?.name || 
+                          allTeachers.find(t => t.id === selectedTeacherId)?.name || 
+                          "Giảng viên";
+
+      const systemMsg: ChatMessage = {
+        id: uid(),
+        sender: "bot",
+        senderName: "Hệ thống",
+        text: `⚡ Câu hỏi của bạn đã được chuyển trực tiếp đến Giảng viên **\**. Giảng viên sẽ nhận được thông báo và trả lời bạn trong thời gian sớm nhất.`,
+        timestamp: nowISO(),
+        isBot: true
+      };
+
+      ticket = {
+        id: uid(),
+        studentId: user.refId,
+        studentName: user.name ?? user.username,
+        subject: subject.trim(),
+        status: "escalated_teacher",
+        escalateTo: "teacher",
+        assignedTo: selectedTeacherId,
+        createdAt: nowISO(),
+        updatedAt: nowISO(),
+        messages: [firstMsg, systemMsg],
+        category: category,
+        priority: "medium",
+        unreadByStaff: 1,
+        unreadByStudent: 0
+      };
+    }
+
+    const all = [...loadTickets(), ticket];
+    saveTickets(all);
+    setTickets(all);
+    setActiveId(ticket.id);
+    setIsCreating(false);
+    setSubject("");
+    setQuestion("");
+    toast.success("Đã tạo cuộc hội thoại hỗ trợ mới thành công!");
+  };
+
+  const handleCloseTicket = (id: string) => {
+    const all = loadTickets().map(t => t.id === id ? { ...t, status: "closed" as TicketStatus } : t);
+    saveTickets(all);
+    setTickets(all);
+    toast.success("Đã đóng cuộc hội thoại");
+  };
+
+  return (
+    <div className="h-[calc(100vh-120px)] flex rounded-xl border border-border overflow-hidden bg-card">
+      {/* Left panel: List of tickets */}
+      <div className="w-80 shrink-0 flex flex-col border-r border-border bg-card">
+        {/* Header with Search & Create button */}
+        <div className="p-4 border-b border-border space-y-3 shrink-0">
+          <div className="flex items-center justify-between">
+            <h2 className="font-semibold text-foreground text-sm">Hộp thư Chat của tôi</h2>
+            <button
+              onClick={() => {
+                setIsCreating(true);
+                setActiveId(null);
+              }}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-xs font-semibold transition-colors shadow-sm"
+            >
+              <Plus className="w-3.5 h-3.5" /> Hỏi câu mới
+            </button>
+          </div>
+          
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              placeholder="Tìm kiếm cuộc trò chuyện..."
+              className="w-full pl-9 pr-3 py-1.5 border border-border rounded-lg text-xs outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500 transition-all bg-muted/10"
+            />
+          </div>
+
+          {/* Filter tabs */}
+          <div className="flex gap-1 bg-muted/30 p-1 rounded-lg">
+            {([
+              { id: "all", label: "Tất cả" },
+              { id: "training", label: "Phòng ĐT" },
+              { id: "teacher", label: "G.Viên" }
+            ] as const).map(tab => (
+              <button
+                key={tab.id}
+                onClick={() => setRecipientFilter(tab.id)}
+                className={`flex-1 py-1 rounded text-[10px] font-medium transition-colors \${
+                  recipientFilter === tab.id ? "bg-white text-violet-600 shadow-sm font-semibold" : "text-muted-foreground hover:bg-muted"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex gap-1 bg-muted/30 p-1 rounded-lg">
+            {([
+              { id: "all", label: "Tất cả" },
+              { id: "open", label: "Chờ phản hồi" },
+              { id: "resolved", label: "Đã giải quyết" }
+            ] as const).map(tab => (
+              <button
+                key={tab.id}
+                onClick={() => setStatusFilter(tab.id)}
+                className={`flex-1 py-1 rounded text-[10px] font-medium transition-colors \${
+                  statusFilter === tab.id ? "bg-white text-violet-600 shadow-sm font-semibold" : "text-muted-foreground hover:bg-muted"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Tickets List */}
+        <div className="flex-1 overflow-y-auto">
+          {filteredTickets.length === 0 ? (
+            <div className="flex flex-col items-center justify-center h-48 text-muted-foreground p-4 text-center">
+              <Inbox className="w-10 h-10 opacity-30 mb-2" />
+              <p className="text-xs font-medium">Không tìm thấy cuộc trò chuyện nào</p>
+              <p className="text-[10px] opacity-60 mt-0.5">Vui lòng thử bộ lọc khác hoặc tạo câu hỏi mới.</p>
+            </div>
+          ) : (
+            filteredTickets.slice().reverse().map(t => {
+              const lastMsg = t.messages[t.messages.length - 1];
+              const isUnread = t.unreadByStudent > 0;
+              const isTeacher = t.escalateTo === "teacher";
+              return (
+                <div
+                  key={t.id}
+                  onClick={() => handleOpenTicket(t.id)}
+                  className={`flex items-start gap-3 px-4 py-3.5 border-b border-border cursor-pointer transition-colors relative \${
+                    activeId === t.id ? "bg-violet-50/70 border-l-2 border-l-violet-600" : "hover:bg-muted/20"
+                  }`}
+                >
+                  <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 font-bold text-xs \${
+                    isTeacher ? "bg-emerald-100 text-emerald-700" : "bg-blue-100 text-blue-700"
+                  }`}>
+                    {isTeacher ? "GV" : "ĐT"}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-1">
+                      <p className="text-xs font-bold text-foreground truncate">{t.subject}</p>
+                      {isUnread && (
+                        <span className="w-2 h-2 bg-rose-500 rounded-full shrink-0 animate-pulse" />
+                      )}
+                    </div>
+                    <p className="text-[11px] text-muted-foreground truncate mt-0.5 font-normal">
+                      {lastMsg ? lastMsg.text.replace(/\*\*/g, "") : "Chưa có tin nhắn"}
+                    </p>
+                    <div className="flex items-center justify-between gap-2 mt-2">
+                      <div className="flex items-center gap-1.5">
+                        <StatusBadge status={t.status} />
+                        <span className="text-[10px] text-muted-foreground/80 font-medium">
+                          {isTeacher ? "Giảng viên" : "Phòng Đào tạo"}
+                        </span>
+                      </div>
+                      <span className="text-[9px] text-muted-foreground/60">{fmtDate(t.updatedAt)}</span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+
+      {/* Right panel: Chat area or form */}
+      <div className="flex-1 flex flex-col bg-background relative">
+        {isCreating ? (
+          /* NEW CONVERSATION FORM */
+          <div className="flex-1 overflow-y-auto p-6 md:p-8 bg-muted/10">
+            <div className="max-w-2xl mx-auto bg-card border border-border rounded-xl p-6 shadow-md">
+              <h3 className="text-base font-bold text-foreground mb-4">Gửi thắc mắc mới</h3>
+              <form onSubmit={handleCreateTicket} className="space-y-4">
+                {/* Recipient Selector */}
+                <div>
+                  <label className="text-xs font-semibold text-foreground block mb-1.5">Bạn muốn gửi thắc mắc đến ai?</label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRecipientType("training");
+                        setCategory("Đăng ký HP");
+                      }}
+                      className={`flex flex-col items-center justify-center p-3 border rounded-lg transition-all text-center gap-1 \${
+                        recipientType === "training"
+                          ? "border-violet-500 bg-violet-50/40 text-violet-700 font-semibold shadow-sm"
+                          : "border-border text-muted-foreground hover:bg-muted/40"
+                      }`}
+                    >
+                      <PhoneCall className="w-5 h-5" />
+                      <span className="text-xs">Phòng Đào tạo</span>
+                      <span className="text-[10px] opacity-75">Học vụ, học phí, thủ tục</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRecipientType("teacher");
+                        setCategory("Môn học");
+                      }}
+                      className={`flex flex-col items-center justify-center p-3 border rounded-lg transition-all text-center gap-1 \${
+                        recipientType === "teacher"
+                          ? "border-emerald-500 bg-emerald-50/40 text-emerald-700 font-semibold shadow-sm"
+                          : "border-border text-muted-foreground hover:bg-muted/40"
+                      }`}
+                    >
+                      <UserCheck className="w-5 h-5" />
+                      <span className="text-xs">Giảng viên môn học</span>
+                      <span className="text-[10px] opacity-75">Bài học, lịch sử, điểm lớp</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Teacher Selector (Only if teacher recipient type is selected) */}
+                {recipientType === "teacher" && (
+                  <div>
+                    <label className="text-xs font-semibold text-foreground block mb-1">Chọn giảng viên giảng dạy môn học</label>
+                    <select
+                      value={selectedTeacherId}
+                      onChange={e => setSelectedTeacherId(e.target.value)}
+                      required
+                      className="w-full px-3 py-2 border border-border rounded-lg text-xs outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all bg-card text-foreground"
+                    >
+                      <option value="">-- Chọn giảng viên môn học --</option>
+                      {myTeachers.length > 0 && (
+                        <optgroup label="Giảng viên dạy bạn học kỳ này">
+                          {myTeachers.map(t => (
+                            <option key={t.id} value={t.id}>
+                              {t.name} (môn {t.course})
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      <optgroup label="Tất cả giảng viên trong khoa">
+                        {allTeachers.map(t => (
+                          <option key={t.id} value={t.id}>
+                            {t.name} ({t.dept ?? "Khoa"})
+                          </option>
+                        ))}
+                      </optgroup>
+                    </select>
+                  </div>
+                )}
+
+                {/* Category Selector */}
+                <div>
+                  <label className="text-xs font-semibold text-foreground block mb-1">Phân loại danh mục</label>
+                  <select
+                    value={category}
+                    onChange={e => setCategory(e.target.value)}
+                    className="w-full px-3 py-2 border border-border rounded-lg text-xs outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500 transition-all bg-card text-foreground"
+                  >
+                    {recipientType === "training" ? (
+                      <>
+                        <option value="Đăng ký HP">Đăng ký học phần</option>
+                        <option value="Lịch học">Thời khóa biểu / Lịch học</option>
+                        <option value="Điểm số">Phúc khảo / Sửa điểm</option>
+                        <option value="Tài chính">Học phí / Học bổng</option>
+                        <option value="Tốt nghiệp">Xét tốt nghiệp</option>
+                        <option value="Khác">Vấn đề khác</option>
+                      </>
+                    ) : (
+                      <>
+                        <option value="Môn học">Học liệu / Bài giảng</option>
+                        <option value="Bài tập">Thắc mắc Bài tập / Bài kiểm tra</option>
+                        <option value="Điểm danh">Điểm danh / Xin nghỉ phép</option>
+                        <option value="Điểm số">Điểm số lớp học phần</option>
+                        <option value="Khác">Khác</option>
+                      </>
+                    )}
+                  </select>
+                </div>
+
+                {/* Subject Input */}
+                <div>
+                  <label className="text-xs font-semibold text-foreground block mb-1">Chủ đề câu hỏi</label>
+                  <input
+                    value={subject}
+                    onChange={e => setSubject(e.target.value)}
+                    required
+                    placeholder="Nhập ngắn gọn chủ đề thắc mắc (ví dụ: Xin nghỉ học phép môn Web, Phúc khảo điểm học phần...)"
+                    className="w-full px-3 py-2 border border-border rounded-lg text-xs outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500 transition-all bg-card text-foreground"
+                  />
+                </div>
+
+                {/* Question Input */}
+                <div>
+                  <label className="text-xs font-semibold text-foreground block mb-1">Nội dung câu hỏi chi tiết</label>
+                  <textarea
+                    value={question}
+                    onChange={e => setQuestion(e.target.value)}
+                    required
+                    rows={5}
+                    placeholder="Nhập nội dung câu hỏi chi tiết và rõ ràng nhất..."
+                    className="w-full px-3 py-2 border border-border rounded-lg text-xs outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500 transition-all bg-card resize-none text-foreground"
+                  />
+                </div>
+
+                {/* Hint panel */}
+                <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-[11px] text-amber-700 flex gap-2">
+                  <Bot className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-bold">Lưu ý:</span> Trực tiếp gửi đến phòng ban/giảng viên sẽ giúp câu hỏi của bạn được giải quyết trực tiếp. Bạn cũng có thể mở tab "Trợ lý AI Đào tạo" ở bên trái để nhận câu trả lời nhanh tự động từ AI.
+                  </div>
+                </div>
+
+                {/* Form actions */}
+                <div className="flex gap-2 justify-end pt-2 border-t border-border">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsCreating(false);
+                      if (myTickets.length > 0) setActiveId(myTickets[myTickets.length - 1].id);
+                    }}
+                    className="px-4 py-2 border border-border hover:bg-muted text-foreground rounded-lg text-xs font-medium transition-colors"
+                  >
+                    Hủy bỏ
+                  </button>
+                  <button
+                    type="submit"
+                    className="flex items-center gap-1.5 px-5 py-2 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-xs font-semibold transition-colors shadow-sm"
+                  >
+                    <Send className="w-3.5 h-3.5" /> Gửi thắc mắc
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        ) : activeTicket ? (
+          /* ACTIVE CHAT AREA */
+          <div className="flex-1 flex flex-col h-full min-h-0">
+            {/* Active Ticket Header */}
+            <div className="px-5 py-3 border-b border-border flex items-center justify-between shrink-0 bg-card">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h4 className="font-bold text-foreground text-sm">{activeTicket.subject}</h4>
+                  <StatusBadge status={activeTicket.status} />
+                </div>
+                <div className="flex items-center gap-2 mt-1">
+                  <span className="text-[11px] text-muted-foreground font-medium">
+                    {activeTicket.escalateTo === "teacher" ? "Giảng viên phụ trách" : "Cán bộ Phòng Đào tạo"}
+                  </span>
+                  <span className="w-1 h-1 bg-muted-foreground/30 rounded-full" />
+                  <span className="text-[10px] bg-muted/60 px-2 py-0.5 rounded text-muted-foreground font-medium">{activeTicket.category}</span>
+                </div>
+              </div>
+              
+              {activeTicket.status !== "resolved" && activeTicket.status !== "closed" && (
+                <button
+                  onClick={() => handleCloseTicket(activeTicket.id)}
+                  className="flex items-center gap-1 px-2.5 py-1.5 border border-border text-muted-foreground hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50 rounded-lg text-xs font-semibold transition-colors bg-card"
+                >
+                  <X className="w-3.5 h-3.5" /> Đóng câu hỏi
+                </button>
+              )}
+            </div>
+
+            {/* Chat message history scroll area */}
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              {activeTicket.messages.map(msg => {
+                const isMe = msg.sender === "user";
+                const isBot = msg.isBot || msg.sender === "bot";
+                const isTeacher = msg.sender === "teacher";
+                const isTraining = msg.sender === "training";
+                return (
+                  <div key={msg.id} className={`flex gap-3 \${isMe ? "flex-row-reverse" : "flex-row"}`}>
+                    <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 text-xs font-bold \${
+                      isMe 
+                        ? "bg-violet-600 text-white" 
+                        : isBot 
+                        ? "bg-slate-200 text-slate-700" 
+                        : isTeacher 
+                        ? "bg-emerald-100 text-emerald-700" 
+                        : "bg-blue-100 text-blue-700"
+                    }`}>
+                      {isMe ? <UserIcon className="w-4 h-4" /> : isBot ? <Bot className="w-4 h-4" /> : isTeacher ? <UserCheck className="w-4 h-4" /> : <PhoneCall className="w-4 h-4" />}
+                    </div>
+                    <div className={`max-w-[70%] flex flex-col \${isMe ? "items-end" : "items-start"}`}>
+                      <span className="text-[10px] text-muted-foreground mb-1">
+                        {msg.senderName} · {fmtTime(msg.timestamp)}
+                      </span>
+                      <div className={`px-4 py-2.5 rounded-2xl text-[11.5px] leading-relaxed shadow-sm \${
+                        isMe
+                          ? "bg-violet-600 text-white rounded-tr-sm"
+                          : isBot
+                          ? "bg-muted text-foreground border border-border rounded-tl-sm font-normal"
+                          : isTeacher
+                          ? "bg-emerald-50 text-foreground border border-emerald-100 rounded-tl-sm font-normal"
+                          : "bg-blue-50 text-foreground border border-blue-100 rounded-tl-sm font-normal"
+                      }`}>
+                        {msg.text.split(/\*(.*?)\*/).map((part, i) =>
+                          i % 2 === 1 ? <strong key={i} className="font-semibold">{part}</strong> : part
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+              <div ref={bottomRef} />
+            </div>
+
+            {/* Input reply form */}
+            {activeTicket.status !== "closed" && activeTicket.status !== "resolved" ? (
+              <div className="p-4 border-t border-border bg-card flex items-center gap-2.5 shrink-0">
+                <input
+                  value={input}
+                  onChange={e => setInput(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      handleSendReply();
+                    }
+                  }}
+                  placeholder="Nhập tin nhắn phản hồi đến cuộc trò chuyện..."
+                  className="flex-1 px-4 py-2.5 border border-border rounded-xl text-xs outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500 transition-all bg-background text-foreground"
+                />
+                <button
+                  onClick={handleSendReply}
+                  disabled={!input.trim()}
+                  className="w-10 h-10 shrink-0 bg-violet-600 hover:bg-violet-700 disabled:opacity-40 text-white rounded-xl flex items-center justify-center transition-colors shadow-sm cursor-pointer"
+                >
+                  <Send className="w-4 h-4" />
+                </button>
+              </div>
+            ) : (
+              <div className="p-4 border-t border-border bg-muted/20 text-center text-xs text-muted-foreground shrink-0 font-medium bg-card">
+                Cuộc trò chuyện này đã được đánh dấu giải quyết và đóng lại. 
+                <button 
+                  onClick={() => {
+                    // Re-open ticket
+                    const all = loadTickets().map(t => t.id === activeTicket.id ? { ...t, status: "open" as TicketStatus } : t);
+                    saveTickets(all);
+                    setTickets(all);
+                    toast.success("Đã mở lại cuộc trò chuyện");
+                  }} 
+                  className="text-violet-600 hover:underline ml-1 font-semibold cursor-pointer"
+                >
+                  Mở lại cuộc trò chuyện
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
+          /* NO CONVERSATION SELECTED PLACEHOLDER */
+          <div className="flex-1 flex flex-col items-center justify-center text-muted-foreground p-6">
+            <div className="bg-violet-50 text-violet-600 w-16 h-16 rounded-full flex items-center justify-center mb-4">
+              <MessageCircle className="w-8 h-8" />
+            </div>
+            <h3 className="text-sm font-bold text-foreground mb-1">Hộp thư Chat Hỗ trợ Sinh viên</h3>
+            <p className="text-xs text-center max-w-sm leading-relaxed mb-4">
+              Nơi kết nối trực tiếp sinh viên với các cán bộ Phòng Đào tạo và các Giảng viên giảng dạy học phần của bạn học kỳ này.
+            </p>
+            <button
+              onClick={() => {
+                setIsCreating(true);
+              }}
+              className="flex items-center gap-1.5 px-4 py-2 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-xs font-semibold transition-colors shadow-sm cursor-pointer"
+            >
+              <Plus className="w-4 h-4" /> Bắt đầu cuộc trò chuyện mới
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ─── TEACHER CHAT INBOX ───────────────────────────────────────────────────────
 
 export function TeacherChatInbox({ user }: { user: AppUser }) {
@@ -529,9 +1215,7 @@ export function TeacherChatInbox({ user }: { user: AppUser }) {
   const bottomRef = useRef<HTMLDivElement>(null);
 
   // Teacher sees: escalated_teacher or escalated_training (if training role)
-  const myQueue = tickets.filter(t =>
-    t.status === "escalated_teacher" || t.status === "escalated_training"
-  );
+  const myQueue = tickets.filter(t => (t.status === "escalated_teacher" && t.assignedTo === user.refId) || (t.escalateTo === "teacher" && t.assignedTo === user.refId));
 
   const filtered = myQueue.filter(t => {
     if (filter === "unread" && t.unreadByStaff === 0) return false;

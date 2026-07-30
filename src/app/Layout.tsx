@@ -97,6 +97,7 @@ function getNav(role: UserRole): { group: string; items: NavItem[] }[] {
         { label: "Học phí",             view: "tuition",         icon: <CreditCard className="w-4 h-4" /> },
       ]},
       { group: "Hỗ trợ", items: [
+        { label: "Hộp thư Chat SV",     view: "chat-inbox",      icon: <MessageCircle className="w-4 h-4" /> },
         { label: "Thông báo",           view: "notifications",   icon: <Bell className="w-4 h-4" /> },
         { label: "Hồ sơ cá nhân",       view: "profile",         icon: <Settings className="w-4 h-4" /> },
         { label: "Trợ lý AI",           view: "ai-assistant",    icon: <Bot className="w-4 h-4" /> },
