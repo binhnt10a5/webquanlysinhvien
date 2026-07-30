@@ -4,7 +4,7 @@ import {
   notificationAPI, accountAPI, systemConfigAPI, profileAPI,
 } from "./services/api";
 import type { StudentDTO, TeacherDTO, FacultyDTO, CourseDTO, NotificationDTO, AccountDTO, AppUser } from "./services/api";
-import { Users, Building2, School, BookMarked, Bell, Shield, Plus, Pencil, Trash2, Search, X, Check, ChevronDown, Lock, Unlock, KeyRound, UserCog } from "lucide-react";
+import { Users, Building2, School, BookMarked, Bell, Shield, Plus, Pencil, Trash2, Search, X, Check, ChevronDown, Lock, Unlock, KeyRound, UserCog, Megaphone, AlertTriangle, Info, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
 // ─── Spinner ──────────────────────────────────────────────────────────────────
@@ -677,12 +677,61 @@ export function ProgramManagement() {
 export function AdminNotifications() {
   const [notifications, setNotifications] = useState<NotificationDTO[]>([]);
   const [loading, setLoading] = useState(true);
-  const [form, setForm] = useState({ title: "", content: "", targetRole: "STUDENT" as "STUDENT" | "TEACHER", type: "info" as "info" | "warning", important: false });
+  const [form, setForm] = useState({ 
+    title: "", 
+    content: "", 
+    targetRole: "STUDENT" as "STUDENT" | "TEACHER" | "ALL", 
+    type: "info" as "info" | "warning", 
+    important: false 
+  });
+  
+  const [filterRole, setFilterRole] = useState<string>("ALL_ROLES");
+  const [filterType, setFilterType] = useState<string>("ALL_TYPES");
+  const [searchQuery, setSearchQuery] = useState("");
 
   const roleOptions = [
     { val: "STUDENT", label: "Sinh viên" },
     { val: "TEACHER", label: "Giảng viên" },
     { val: "ALL", label: "Tất cả" },
+  ];
+
+  const QUICK_TEMPLATES = [
+    {
+      id: "tuition",
+      btnLabel: "⏰ Hạn Học Phí",
+      title: "Nhắc nhở: Hoàn thành nghĩa vụ đóng học phí Học kỳ mới",
+      content: "Đề nghị tất cả sinh viên chưa hoàn thành học phí khẩn trương kiểm tra số dư và đóng học phí đúng hạn quy định của Phòng Đào tạo để không bị khóa đăng ký học phần.",
+      targetRole: "STUDENT" as const,
+      type: "warning" as const,
+      important: true,
+    },
+    {
+      id: "maintenance",
+      btnLabel: "🔧 Bảo Trì Hệ Thống",
+      title: "Thông báo: Bảo trì và nâng cấp hệ thống cổng đào tạo EduLMS",
+      content: "Hệ thống sẽ tạm ngưng hoạt động từ 23:00 thứ Bảy đến 04:00 Chủ nhật tuần này để bảo trì định kỳ và cập nhật các tính năng AI mới. Rất mong các bạn và Thầy/Cô thông cảm.",
+      targetRole: "ALL" as const,
+      type: "info" as const,
+      important: false,
+    },
+    {
+      id: "grades",
+      btnLabel: "📝 Nhập Điểm",
+      title: "Yêu cầu: Khóa điểm và nộp điểm quá trình học kỳ hiện tại",
+      content: "Kính gửi Thầy/Cô, vui lòng rà soát lại bảng điểm quá trình, thực hiện nhập điểm và bấm 'Khóa điểm' đúng thời hạn quy định để kịp tiến độ xét cảnh báo học vụ.",
+      targetRole: "TEACHER" as const,
+      type: "warning" as const,
+      important: true,
+    },
+    {
+      id: "holiday",
+      btnLabel: "📅 Lịch Nghỉ Lễ",
+      title: "Thông báo: Lịch nghỉ Tết Nguyên Đán năm học 2026 - 2027",
+      content: "Toàn bộ sinh viên và giảng viên được nghỉ Tết Nguyên Đán từ ngày 15/01/2027 đến hết ngày 31/01/2027. Kính chúc Thầy/Cô và các em sinh viên một năm mới an khang thịnh vượng!",
+      targetRole: "ALL" as const,
+      type: "info" as const,
+      important: false,
+    },
   ];
 
   useEffect(() => { loadData(); }, []);
@@ -728,79 +777,353 @@ export function AdminNotifications() {
     }
   };
 
-  return (
-    <div className="space-y-4">
-      <h2 style={{ fontSize: "16px", fontWeight: 700 }} className="text-foreground">Gửi thông báo hệ thống</h2>
+  const applyTemplate = (tpl: typeof QUICK_TEMPLATES[number]) => {
+    setForm({
+      title: tpl.title,
+      content: tpl.content,
+      targetRole: tpl.targetRole,
+      type: tpl.type,
+      important: tpl.important
+    });
+    toast.info(`Đã áp dụng mẫu: ${tpl.btnLabel}`);
+  };
 
-      <div className="bg-card rounded-xl border border-border p-4 space-y-3">
-        <FormField label="Tiêu đề thông báo">
-          <input value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} placeholder="Nhập tiêu đề..." className={inputClass} style={{ fontSize: "12px" }} />
-        </FormField>
-        <FormField label="Nội dung">
-          <textarea value={form.content} onChange={e => setForm(f => ({ ...f, content: e.target.value }))} placeholder="Nhập nội dung thông báo..."
-            className={`${inputClass} min-h-[80px] resize-y`} style={{ fontSize: "12px" }} />
-        </FormField>
-        <div className="grid grid-cols-2 gap-3">
-          <FormField label="Gửi đến">
-            <select value={form.targetRole} onChange={e => setForm(f => ({ ...f, targetRole: e.target.value as any }))} className={selectClass} style={{ fontSize: "12px" }}>
-              {roleOptions.map(r => <option key={r.val} value={r.val}>{r.label}</option>)}
-            </select>
-          </FormField>
-          <FormField label="Loại thông báo">
-            <select value={form.type} onChange={e => setForm(f => ({ ...f, type: e.target.value as "info" | "warning" }))} className={selectClass} style={{ fontSize: "12px" }}>
-              <option value="info">Thông tin</option>
-              <option value="warning">Cảnh báo</option>
-            </select>
-          </FormField>
-        </div>
-        <div className="flex items-center gap-2">
-          <input type="checkbox" id="important" checked={form.important} onChange={e => setForm(f => ({ ...f, important: e.target.checked }))} className="w-4 h-4" />
-          <label htmlFor="important" style={{ fontSize: "12px" }} className="text-foreground cursor-pointer">Đánh dấu quan trọng</label>
-        </div>
-        <div className="flex justify-end">
-          <button onClick={handleSend} className="flex items-center gap-1.5 px-4 py-1.5 bg-primary text-primary-foreground rounded-lg hover:opacity-90" style={{ fontSize: "12px", fontWeight: 600 }}>
-            <Bell className="w-3.5 h-3.5" /> Gửi thông báo
-          </button>
+  // Compute statistics
+  const totalCount = notifications.length;
+  const warningCount = notifications.filter(n => n.type === "warning").length;
+  const infoCount = notifications.filter(n => n.type === "info" || !n.type).length;
+  const studentTargetCount = notifications.filter(n => n.targetRole === "STUDENT").length;
+  const teacherTargetCount = notifications.filter(n => n.targetRole === "TEACHER").length;
+  const allTargetCount = notifications.filter(n => n.targetRole === "ALL" || !n.targetRole).length;
+
+  // Filter & Search logic
+  const filteredNotifications = notifications.filter(n => {
+    const matchesSearch = 
+      n.title?.toLowerCase().includes(searchQuery.toLowerCase()) || 
+      n.content?.toLowerCase().includes(searchQuery.toLowerCase());
+    
+    const matchesRole = 
+      filterRole === "ALL_ROLES" || 
+      n.targetRole === filterRole;
+
+    const matchesType = 
+      filterType === "ALL_TYPES" || 
+      n.type === filterType;
+
+    return matchesSearch && matchesRole && matchesType;
+  });
+
+  return (
+    <div className="space-y-6">
+      {/* Header and Stats */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h2 style={{ fontSize: "18px", fontWeight: 700 }} className="text-foreground flex items-center gap-2">
+            <Megaphone className="w-5 h-5 text-primary" /> Trung tâm Điều hành Thông báo
+          </h2>
+          <p className="text-muted-foreground text-[11px]">Soạn thảo, quản lý bản tin và gửi cảnh báo khẩn cấp toàn trường hệ thống</p>
         </div>
       </div>
 
-      {loading ? <Spinner /> : notifications.length > 0 && (
-        <div className="bg-card rounded-xl border border-border overflow-hidden">
-          <div className="px-4 py-3 border-b border-border">
-            <h3 style={{ fontSize: "13px", fontWeight: 600 }} className="text-foreground">Lịch sử thông báo</h3>
+      {/* Dynamic Statistics Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="bg-gradient-to-br from-blue-500/10 to-indigo-500/10 border border-blue-500/20 rounded-2xl p-4 flex items-center gap-4 shadow-sm">
+          <div className="w-10 h-10 rounded-xl bg-blue-500/20 flex items-center justify-center text-blue-500">
+            <Megaphone className="w-5 h-5" />
           </div>
-          <div className="divide-y divide-border">
-            {notifications.map(n => (
-              <div key={n.id} className="px-4 py-3">
-                <div className="flex items-start justify-between">
-                  <div className="flex-1">
-                    <p style={{ fontSize: "13px", fontWeight: 600 }} className="text-foreground">{n.title}</p>
-                    <p style={{ fontSize: "12px" }} className="text-muted-foreground mt-0.5">{n.content}</p>
-                    <div className="flex gap-2 mt-1.5">
-                      {n.targetRole && (
-                        <span className="px-1.5 py-0.5 bg-muted rounded text-muted-foreground" style={{ fontSize: "10px" }}>
-                          {n.targetRole === "STUDENT" ? "Sinh viên" : n.targetRole === "TEACHER" ? "Giảng viên" : n.targetRole}
-                        </span>
-                      )}
-                      {n.type && (
-                        <span className={`px-1.5 py-0.5 rounded font-medium ${n.type === "warning" ? "bg-amber-100 text-amber-700" : "bg-blue-100 text-blue-700"}`} style={{ fontSize: "10px" }}>
-                          {n.type === "warning" ? "Cảnh báo" : "Thông tin"}
-                        </span>
-                      )}
-                      {n.createdAt && (
-                        <span style={{ fontSize: "10px" }} className="text-muted-foreground">{new Date(n.createdAt).toLocaleDateString("vi-VN")}</span>
-                      )}
+          <div>
+            <p className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground">Đã phát hành</p>
+            <p className="text-xl font-bold text-foreground">{totalCount} <span className="text-xs font-normal text-muted-foreground">thông báo</span></p>
+          </div>
+        </div>
+        
+        <div className="bg-gradient-to-br from-amber-500/10 to-orange-500/10 border border-amber-500/20 rounded-2xl p-4 flex items-center gap-4 shadow-sm">
+          <div className="w-10 h-10 rounded-xl bg-amber-500/20 flex items-center justify-center text-amber-500">
+            <AlertTriangle className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground">Cảnh báo quan trọng</p>
+            <p className="text-xl font-bold text-foreground">{warningCount} <span className="text-xs font-normal text-muted-foreground">khẩn cấp</span></p>
+          </div>
+        </div>
+
+        <div className="bg-gradient-to-br from-violet-500/10 to-purple-500/10 border border-violet-500/20 rounded-2xl p-4 flex items-center gap-4 shadow-sm">
+          <div className="w-10 h-10 rounded-xl bg-violet-500/20 flex items-center justify-center text-violet-500">
+            <Users className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground">Phân bổ đối tượng</p>
+            <p className="text-[12px] font-bold text-foreground leading-snug">
+              SV: <span className="text-violet-500">{studentTargetCount}</span> | GV: <span className="text-violet-500">{teacherTargetCount}</span> | Tất cả: <span className="text-violet-500">{allTargetCount}</span>
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Editor & Live Preview Column Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Editor (7 cols) */}
+        <div className="lg:col-span-7 bg-card rounded-2xl border border-border p-5 space-y-4 shadow-sm relative overflow-hidden">
+          <div className="flex items-center justify-between border-b border-border pb-3">
+            <h3 style={{ fontSize: "14px", fontWeight: 700 }} className="text-foreground flex items-center gap-1.5">
+              <Plus className="w-4 h-4 text-primary" /> Soạn thảo thông báo mới
+            </h3>
+            <span className="text-[10px] text-muted-foreground bg-muted px-2 py-0.5 rounded-full font-medium">Trình soạn thảo nhanh</span>
+          </div>
+
+          {/* Quick templates wrapper */}
+          <div className="space-y-1.5">
+            <p className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider flex items-center gap-1">
+              <Sparkles className="w-3 h-3 text-amber-500" /> Mẫu thông báo nhanh đề xuất:
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {QUICK_TEMPLATES.map(tpl => (
+                <button
+                  key={tpl.id}
+                  onClick={() => applyTemplate(tpl)}
+                  className="px-2.5 py-1 text-[11px] font-medium bg-secondary hover:bg-primary hover:text-primary-foreground text-secondary-foreground rounded-lg transition-all border border-border/60 hover:border-transparent"
+                >
+                  {tpl.btnLabel}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Core Fields */}
+          <div className="space-y-3 pt-1">
+            <FormField label="Tiêu đề thông báo">
+              <input 
+                value={form.title} 
+                onChange={e => setForm(f => ({ ...f, title: e.target.value }))} 
+                placeholder="Nhập tiêu đề hoặc chọn một mẫu nhanh bên trên..." 
+                className={inputClass} 
+                style={{ fontSize: "12px" }} 
+              />
+            </FormField>
+            
+            <FormField label="Nội dung chi tiết">
+              <textarea 
+                value={form.content} 
+                onChange={e => setForm(f => ({ ...f, content: e.target.value }))} 
+                placeholder="Nhập nội dung thông báo đầy đủ gửi đến các đối tượng..."
+                className={`${inputClass} min-h-[95px] resize-y`} 
+                style={{ fontSize: "12px" }} 
+              />
+            </FormField>
+
+            <div className="grid grid-cols-2 gap-3">
+              <FormField label="Gửi đến đối tượng">
+                <select 
+                  value={form.targetRole} 
+                  onChange={e => setForm(f => ({ ...f, targetRole: e.target.value as any }))} 
+                  className={selectClass} 
+                  style={{ fontSize: "12px" }}
+                >
+                  {roleOptions.map(r => <option key={r.val} value={r.val}>{r.label}</option>)}
+                </select>
+              </FormField>
+
+              <FormField label="Độ khẩn cấp">
+                <select 
+                  value={form.type} 
+                  onChange={e => setForm(f => ({ ...f, type: e.target.value as "info" | "warning" }))} 
+                  className={selectClass} 
+                  style={{ fontSize: "12px" }}
+                >
+                  <option value="info">Thông tin (Xanh dương)</option>
+                  <option value="warning">Cảnh báo (Cam/Vàng)</option>
+                </select>
+              </FormField>
+            </div>
+
+            <div className="flex items-center justify-between pt-2">
+              <div className="flex items-center gap-2">
+                <input 
+                  type="checkbox" 
+                  id="important" 
+                  checked={form.important} 
+                  onChange={e => setForm(f => ({ ...f, important: e.target.checked }))} 
+                  className="w-4 h-4 rounded border-border text-primary focus:ring-ring cursor-pointer" 
+                />
+                <label htmlFor="important" style={{ fontSize: "12px" }} className="text-foreground font-medium cursor-pointer select-none">
+                  Đánh dấu quan trọng & khẩn cấp
+                </label>
+              </div>
+
+              <button 
+                onClick={handleSend} 
+                className="flex items-center gap-2 px-5 py-2 bg-primary hover:opacity-90 text-primary-foreground rounded-xl transition-all shadow-lg shadow-primary/20" 
+                style={{ fontSize: "12px", fontWeight: 600 }}
+              >
+                <Bell className="w-4 h-4 animate-bounce" /> Phát hành ngay
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Live Preview Pane (5 cols) */}
+        <div className="lg:col-span-5">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between h-full min-h-[300px] text-white relative overflow-hidden shadow-sm">
+            <div className="absolute top-0 right-0 w-32 h-32 bg-violet-600/10 rounded-full blur-3xl pointer-events-none" />
+            <div className="absolute bottom-0 left-0 w-32 h-32 bg-indigo-600/10 rounded-full blur-3xl pointer-events-none" />
+            
+            <div className="space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                  <span className="w-2 h-2 rounded-full bg-violet-500 animate-pulse" />
+                  Mô phỏng hiển thị trên App (Live Preview)
+                </div>
+                <span className="text-[9px] bg-slate-800 px-2 py-0.5 rounded-full text-slate-400 font-semibold">
+                  Đối tượng mục tiêu
+                </span>
+              </div>
+
+              {/* Simulated App Notification Feed Card */}
+              <div className="bg-slate-950 border border-slate-800/80 rounded-xl p-4 space-y-3.5 shadow-2xl relative transition-all duration-300">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    {form.important || form.type === "warning" ? (
+                      <span className="flex items-center justify-center w-6 h-6 rounded-lg bg-amber-500/20 text-amber-400">
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                      </span>
+                    ) : (
+                      <span className="flex items-center justify-center w-6 h-6 rounded-lg bg-blue-500/20 text-blue-400">
+                        <Info className="w-3.5 h-3.5" />
+                      </span>
+                    )}
+                    <div>
+                      <p className="text-[10px] font-bold tracking-wide uppercase text-slate-400">
+                        {form.targetRole === "STUDENT" ? "Cổng Sinh Viên" : form.targetRole === "TEACHER" ? "Cổng Giảng Viên" : "Toàn trường (EduLMS)"}
+                      </p>
                     </div>
                   </div>
-                  <button onClick={() => n.id != null && handleDelete(n.id)} className="ml-3 text-muted-foreground hover:text-red-600 transition-colors">
+                  <span className="text-[9px] text-slate-500">Vừa xong</span>
+                </div>
+
+                <div className="space-y-1">
+                  <h4 className="text-[12px] font-bold text-slate-100 break-words leading-snug">
+                    {form.title || "Tiêu đề thông báo..."}
+                  </h4>
+                  <p className="text-[11px] text-slate-400 break-words leading-relaxed">
+                    {form.content || "Nội dung thông báo sẽ hiển thị ở đây thời gian thực khi bạn bắt đầu soạn thảo hoặc áp dụng mẫu nhanh..."}
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between pt-2 border-t border-slate-900 text-[9px]">
+                  <div className="flex gap-1.5">
+                    <span className={`px-1.5 py-0.5 rounded font-semibold ${form.important || form.type === "warning" ? "bg-amber-500/10 text-amber-400" : "bg-blue-500/10 text-blue-400"}`}>
+                      {form.important || form.type === "warning" ? "QUAN TRỌNG" : "BẢN TIN CHUNG"}
+                    </span>
+                    <span className="bg-slate-900 text-slate-400 px-1.5 py-0.5 rounded font-medium">
+                      {form.type === "warning" ? "Cảnh báo" : "Thông tin"}
+                    </span>
+                  </div>
+                  <span className="text-slate-500 flex items-center gap-1 font-medium">
+                    <Check className="w-3 h-3 text-emerald-500 animate-pulse" /> Sẵn sàng phát sóng
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="text-[10px] text-slate-500 mt-4 leading-relaxed border-t border-slate-800 pt-2 text-center">
+              💡 Cổng thông báo sẽ gửi đẩy thời gian thực (Web Push Notification) tới người nhận đã chọn và cập nhật hộp thư cá nhân của họ.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* History of Notifications */}
+      <div className="bg-card rounded-2xl border border-border overflow-hidden shadow-sm">
+        <div className="px-5 py-4 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h3 style={{ fontSize: "14px", fontWeight: 700 }} className="text-foreground">Lịch sử thông báo đã phát hành</h3>
+            <p className="text-[11px] text-muted-foreground mt-0.5">Tìm kiếm và lọc các bản tin đã công bố trên toàn hệ thống</p>
+          </div>
+          
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Search Input */}
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-2.5" />
+              <input 
+                type="text" 
+                placeholder="Tìm kiếm thông báo..." 
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+                className="pl-8 pr-3 py-1.5 bg-background border border-border rounded-lg text-foreground text-[11px] focus:outline-none focus:ring-1 focus:ring-ring w-48"
+              />
+            </div>
+
+            {/* Filter by targetRole */}
+            <select
+              value={filterRole}
+              onChange={e => setFilterRole(e.target.value)}
+              className="px-2 py-1.5 bg-background border border-border rounded-lg text-foreground text-[11px] focus:outline-none focus:ring-1 focus:ring-ring"
+            >
+              <option value="ALL_ROLES">Tất cả đối tượng</option>
+              <option value="STUDENT">Sinh viên</option>
+              <option value="TEACHER">Giảng viên</option>
+              <option value="ALL">Toàn trường</option>
+            </select>
+
+            {/* Filter by Type */}
+            <select
+              value={filterType}
+              onChange={e => setFilterType(e.target.value)}
+              className="px-2 py-1.5 bg-background border border-border rounded-lg text-foreground text-[11px] focus:outline-none focus:ring-1 focus:ring-ring"
+            >
+              <option value="ALL_TYPES">Tất cả cấp độ</option>
+              <option value="info">Thông tin</option>
+              <option value="warning">Cảnh báo</option>
+            </select>
+          </div>
+        </div>
+
+        {loading ? <Spinner /> : filteredNotifications.length > 0 ? (
+          <div className="divide-y divide-border">
+            {filteredNotifications.map(n => (
+              <div key={n.id} className="px-5 py-4 hover:bg-muted/40 transition-colors">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex-1 space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <p style={{ fontSize: "13px", fontWeight: 600 }} className="text-foreground leading-tight">{n.title}</p>
+                      
+                      {/* Target Role Tag */}
+                      <span className="px-1.5 py-0.5 bg-muted rounded text-muted-foreground text-[10px] font-medium">
+                        To: {n.targetRole === "STUDENT" ? "Sinh viên" : n.targetRole === "TEACHER" ? "Giảng viên" : n.targetRole === "ALL" ? "Toàn trường" : n.targetRole}
+                      </span>
+
+                      {/* Notification Level Tag */}
+                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${n.type === "warning" ? "bg-amber-500/10 text-amber-500 border border-amber-500/10" : "bg-blue-500/10 text-blue-500 border border-blue-500/10"}`}>
+                        {n.type === "warning" ? "Cảnh báo" : "Thông tin"}
+                      </span>
+                    </div>
+
+                    <p style={{ fontSize: "12px" }} className="text-muted-foreground leading-relaxed whitespace-pre-line">{n.content}</p>
+                    
+                    <div className="flex items-center gap-1.5 text-muted-foreground text-[10px] pt-1">
+                      <Clock className="w-3 h-3" />
+                      {n.createdAt ? new Date(n.createdAt).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" }) : "—"}
+                    </div>
+                  </div>
+
+                  <button 
+                    onClick={() => n.id != null && handleDelete(n.id)} 
+                    className="p-1.5 rounded-lg text-muted-foreground hover:bg-red-500/10 hover:text-red-500 transition-colors"
+                    title="Xoá thông báo"
+                  >
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
               </div>
             ))}
           </div>
-        </div>
-      )}
+        ) : (
+          <div className="py-12 text-center text-muted-foreground space-y-2">
+            <Megaphone className="w-8 h-8 mx-auto text-muted-foreground/30" />
+            <p className="text-[12px] font-medium">Không tìm thấy thông báo nào khớp với bộ lọc</p>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
