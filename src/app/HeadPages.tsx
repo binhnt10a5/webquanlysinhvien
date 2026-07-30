@@ -1,11 +1,15 @@
 import { useState, useEffect } from "react";
 import {
-  dashboardAPI, teacherAPI, studentAPI, courseAPI, classSectionAPI,
-  profileAPI,
+  dashboardAPI, teacherAPI, classSectionAPI, profileAPI,
+  type TeacherDTO, type ClassSectionDTO, type GeneralStats
 } from "./services/api";
-import type { TeacherDTO, StudentDTO, CourseDTO, ClassSectionDTO, GeneralStats } from "./services/api";
-import { UserCheck, BarChart3, BookOpen, Plus, Pencil, Trash2, X, Save } from "lucide-react";
-import { toast } from "sonner";
+import {
+  Users, School, BookMarked, BarChart3, TrendingUp, Sparkles, Clock, Award, Building
+} from "lucide-react";
+import {
+  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid,
+  PieChart, Pie, Cell
+} from "recharts";
 
 // ─── Spinner ──────────────────────────────────────────────────────────────────
 
@@ -63,85 +67,135 @@ export function HeadDashboard() {
 
   const activeTeachers = teachers.filter(t => t.trangThai === "active");
 
+  // Biểu đồ lớp học phần trong khoa
+  const sectionDistribution = sections.map(s => ({
+    name: s.maLHP,
+    SinhVien: s.siSoHienTai ?? 0,
+  })).slice(0, 8);
+
+  // Biểu đồ phân bổ trạng thái nhân lực khoa
+  const teacherStatusData = [
+    { name: "Đang công tác", value: activeTeachers.length, color: "#10B981" },
+    { name: "Nghỉ phép/Không hoạt động", value: Math.max(0, teachers.length - activeTeachers.length), color: "#94A3B8" },
+  ];
+
   return (
-    <div className="space-y-5">
-      <div className="bg-gradient-to-r from-amber-500 to-orange-600 rounded-2xl p-6 text-white">
-        <h2 style={{ fontSize: "20px", fontWeight: 800 }}>{facultyName || "Tổng quan Khoa"}</h2>
-        <p style={{ fontSize: "12px" }} className="text-amber-100 mt-0.5">Trưởng khoa — Quản lý đào tạo & giảng viên trong khoa</p>
-        <div className="mt-4 grid grid-cols-4 gap-3">
+    <div className="space-y-6">
+      {/* Welcome Banner */}
+      <div className="bg-gradient-to-r from-amber-500 via-orange-500 to-rose-600 rounded-2xl p-6 text-white shadow-lg relative overflow-hidden">
+        <div className="absolute right-0 bottom-0 opacity-10 transform translate-x-12 translate-y-12">
+          <Building className="w-64 h-64" />
+        </div>
+        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2 bg-white/20 px-3 py-1 rounded-full w-fit mb-3">
+              <Sparkles className="w-4 h-4 text-amber-200 animate-pulse" />
+              <span style={{ fontSize: "11px", fontWeight: 600 }} className="text-white">Khu vực Lãnh đạo Khoa</span>
+            </div>
+            <h2 style={{ fontSize: "24px", fontWeight: 800 }} className="tracking-tight">Khoa: {facultyName || "Tổng quan Khoa"}</h2>
+            <p style={{ fontSize: "12px" }} className="text-amber-100 mt-1">
+              Trưởng khoa phụ trách điều hành chuyên môn, sắp xếp nhân sự giảng dạy và giám sát lớp học phần
+            </p>
+          </div>
+          <div className="bg-white/10 backdrop-blur-md rounded-xl p-3 border border-white/20 flex flex-col items-center justify-center text-center shrink-0 min-w-[150px]">
+            <Clock className="w-5 h-5 text-amber-200 mb-1" />
+            <span style={{ fontSize: "10px" }} className="text-amber-100 uppercase tracking-wider">Kỳ vận hành</span>
+            <span style={{ fontSize: "15px", fontWeight: 700 }} className="text-white mt-0.5">Học kỳ I - 2026</span>
+          </div>
+        </div>
+
+        <div className="mt-6 grid grid-cols-2 md:grid-cols-4 gap-4">
           {[
-            { label: "Giảng viên", val: teachers.length },
-            { label: "LHP hiện tại", val: sections.length },
-            { label: "Môn học",    val: stats?.totalCourses ?? 0 },
-            { label: "Tổng SV",    val: stats?.totalStudents ?? 0 },
+            { label: "Giảng Viên Trong Khoa", val: teachers.length, icon: <Users className="w-4 h-4 text-amber-200" /> },
+            { label: "Lớp Học Phần Quản Lý", val: sections.length, icon: <School className="w-4 h-4 text-amber-200" /> },
+            { label: "Môn Học Trực Thuộc", val: stats?.totalCourses ?? 0, icon: <BookMarked className="w-4 h-4 text-amber-200" /> },
+            { label: "Tổng Số Sinh Viên Khoa", val: stats?.totalStudents ?? 0, icon: <Users className="w-4 h-4 text-amber-200" /> },
           ].map(s => (
-            <div key={s.label} className="bg-white/15 rounded-xl p-3">
-              <p style={{ fontSize: "10px" }} className="text-amber-100">{s.label}</p>
-              <p style={{ fontSize: "22px", fontWeight: 700 }}>{s.val}</p>
+            <div key={s.label} className="bg-white/10 hover:bg-white/15 transition-all border border-white/10 rounded-xl p-3.5">
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <p style={{ fontSize: "10.5px" }} className="text-amber-100">{s.label}</p>
+                {s.icon}
+              </div>
+              <p style={{ fontSize: "22px", fontWeight: 800 }} className="text-white">{s.val}</p>
             </div>
           ))}
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-4">
-        <div className="bg-card rounded-xl border border-border p-4 col-span-2">
-          <h3 style={{ fontSize: "13px", fontWeight: 600 }} className="text-foreground mb-3 flex items-center gap-1.5">
-            <BarChart3 className="w-4 h-4 text-primary" /> Phân bố trạng thái giảng viên
-          </h3>
-          <div className="space-y-2">
-            {[
-              { label: "Đang công tác",   count: activeTeachers.length, color: "bg-emerald-500" },
-              { label: "Không hoạt động", count: teachers.filter(t => t.trangThai !== "active").length, color: "bg-muted-foreground/30" },
-            ].map(b => {
-              const pct = teachers.length ? Math.round((b.count / teachers.length) * 100) : 0;
-              return (
-                <div key={b.label} className="flex items-center gap-3">
-                  <span style={{ fontSize: "11px" }} className="text-muted-foreground w-40 shrink-0">{b.label}</span>
-                  <div className="flex-1 h-5 bg-muted rounded-full overflow-hidden flex items-center">
-                    <div className={`h-full rounded-full ${b.color} flex items-center justify-end pr-2`} style={{ width: `${Math.max(pct, 3)}%`, transition: "width 0.5s" }}>
-                      {pct > 10 && <span style={{ fontSize: "10px", fontWeight: 700, color: "white" }}>{b.count}</span>}
-                    </div>
-                  </div>
-                  <span style={{ fontSize: "11px", fontWeight: 600 }} className="text-muted-foreground w-10 text-right">{pct}%</span>
-                </div>
-              );
-            })}
+      {/* Charts section */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Student distribution chart */}
+        <div className="bg-card rounded-xl border border-border p-5 lg:col-span-2">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h3 style={{ fontSize: "14px", fontWeight: 700 }} className="text-foreground">Quy Mô Sinh Viên Các Lớp Học Phần</h3>
+              <p style={{ fontSize: "11px" }} className="text-muted-foreground">Số lượng học viên đăng ký thực tế trên các lớp học phần trực thuộc khoa quản lý</p>
+            </div>
+            <BarChart3 className="w-5 h-5 text-amber-500" />
           </div>
-          <p style={{ fontSize: "11px" }} className="text-muted-foreground mt-3">
-            Tổng số giảng viên: <strong className="text-foreground">{teachers.length}</strong>
-          </p>
+          <div className="h-[240px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={sectionDistribution} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" className="stroke-border/50" />
+                <XAxis dataKey="name" tickLine={false} axisLine={false} className="text-[11px] fill-muted-foreground" />
+                <YAxis tickLine={false} axisLine={false} className="text-[11px] fill-muted-foreground" />
+                <Tooltip contentStyle={{ background: "hsl(var(--card))", borderColor: "hsl(var(--border))", borderRadius: "8px" }} />
+                <Bar dataKey="SinhVien" fill="#F59E0B" radius={[4, 4, 0, 0]} name="Học viên" />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
         </div>
 
-        <div className="bg-card rounded-xl border border-border p-4">
-          <h3 style={{ fontSize: "13px", fontWeight: 600 }} className="text-foreground mb-3">Tải giảng dạy</h3>
-          <div className="space-y-3">
-            {activeTeachers.slice(0, 8).map(t => {
-              const teacherSections = sections.filter(s => s.maGV === t.maGV);
-              const totalSV = teacherSections.reduce((sum, sec) => sum + (sec.siSoHienTai ?? 0), 0);
-              return (
-                <div key={t.maGV}>
-                  <div className="flex items-center justify-between mb-1">
-                    <span style={{ fontSize: "11px", fontWeight: 500 }} className="text-foreground">{t.hoTen.split(" ").slice(-2).join(" ")}</span>
-                    <span style={{ fontSize: "10px" }} className="text-muted-foreground">{teacherSections.length} lớp · {totalSV} SV</span>
-                  </div>
-                  <div className="h-1.5 bg-muted rounded-full overflow-hidden">
-                    <div className={`h-full rounded-full ${teacherSections.length >= 3 ? "bg-amber-500" : "bg-emerald-500"}`}
-                      style={{ width: `${Math.min(100, teacherSections.length * 30)}%` }} />
-                  </div>
-                </div>
-              );
-            })}
-            {activeTeachers.length === 0 && (
-              <p style={{ fontSize: "12px" }} className="text-muted-foreground">Không có dữ liệu</p>
-            )}
+        {/* Faculty Personnel State Pie chart */}
+        <div className="bg-card rounded-xl border border-border p-5">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h3 style={{ fontSize: "14px", fontWeight: 700 }} className="text-foreground">Trạng Thái Nhân Sự Khoa</h3>
+              <p style={{ fontSize: "11px" }} className="text-muted-foreground">Tỷ lệ trạng thái giảng viên thuộc biên chế khoa</p>
+            </div>
+            <Award className="w-5 h-5 text-amber-500" />
+          </div>
+          <div className="h-[180px] w-full flex items-center justify-center">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={teacherStatusData.filter(v => v.value > 0)}
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={50}
+                  outerRadius={70}
+                  paddingAngle={5}
+                  dataKey="value"
+                >
+                  {teacherStatusData.filter(v => v.value > 0).map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={entry.color} />
+                  ))}
+                </Pie>
+                <Tooltip contentStyle={{ background: "hsl(var(--card))", borderColor: "hsl(var(--border))", borderRadius: "8px" }} />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="space-y-2 mt-4">
+            <div className="flex items-center justify-between text-xs">
+              <span className="flex items-center gap-1.5 text-muted-foreground">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                Đang công tác
+              </span>
+              <span className="font-bold text-foreground">{activeTeachers.length} giảng viên</span>
+            </div>
+            <div className="flex items-center justify-between text-xs">
+              <span className="flex items-center gap-1.5 text-muted-foreground">
+                <span className="w-2.5 h-2.5 rounded-full bg-slate-400" />
+                Khác (Nghỉ phép/Nghỉ việc)
+              </span>
+              <span className="font-bold text-foreground">{Math.max(0, teachers.length - activeTeachers.length)} giảng viên</span>
+            </div>
           </div>
         </div>
       </div>
     </div>
   );
 }
-
-// ─── Teacher Management (Head view) ──────────────────────────────────────────
 
 export function HeadTeacherManagement() {
   const [teachers, setTeachers] = useState<TeacherDTO[]>([]);

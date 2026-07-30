@@ -1,47 +1,21 @@
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect } from "react";
 import {
-  semesterAPI, courseAPI, classSectionAPI, scheduleAPI, studentAPI, gradeAPI,
-  dashboardAPI, teacherAPI, facultyAPI, majorAPI, registrationAPI, curriculumAPI,
-  profileAPI, roomAPI, tuitionAPI, tuitionConfigAPI, subsidyPolicyAPI,
+  dashboardAPI, semesterAPI, classSectionAPI, studentAPI,
+  type SemesterDTO, type ClassSectionDTO, type StudentDTO, type GeneralStats
 } from "./services/api";
-import type {
-  SemesterDTO, CourseDTO, ClassSectionDTO, ScheduleSessionDTO, ExamScheduleDTO,
-  StudentDTO, GradeDTO, TeacherDTO, FacultyDTO, MajorDTO, CurriculumDTO, RoomDTO,
-  TuitionDTO, TuitionConfigDTO, SubsidyPolicyDTO,
-} from "./services/api";
+import { BookOpen, Users, AlertCircle, Award, Calendar, BarChart3, TrendingUp,
+  Clock, CheckCircle, ChevronRight, HelpCircle, GraduationCap, Building, Sparkles, Search } from "lucide-react";
 import {
-  Plus, Lock, LockOpen, CheckCircle2, AlertTriangle, GraduationCap, Users, BookOpen,
-  CalendarDays, BarChart3, Clock, Search, Filter, X, ChevronDown, Edit3,
-  FileText, Send, Eye, Download, RefreshCw, Layers, Building2, BookMarked, Pencil,
-  Trash2, UserCheck, Save, Upload, FileSpreadsheet, Sparkles
-} from "lucide-react";
-import { toast } from "sonner";
+  ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid,
+  BarChart, Bar, Cell, PieChart, Pie, Legend
+} from "recharts";
 
-const DAY_LABELS: Record<number, string> = { 0:"Thứ 2", 1:"Thứ 3", 2:"Thứ 4", 3:"Thứ 5", 4:"Thứ 6", 5:"Thứ 7" };
-const DAY_LABELS_VN: Record<string, string> = { "2":"Thứ 2", "3":"Thứ 3", "4":"Thứ 4", "5":"Thứ 5", "6":"Thứ 6", "7":"Thứ 7" };
-const PERIOD_TIMES: Record<number, string> = {
-  1:"07:00-07:50", 2:"08:00-08:50", 3:"09:00-09:50", 4:"10:00-10:50",
-  5:"11:00-11:50", 6:"12:30-13:20", 7:"13:30-14:20", 8:"14:30-15:20",
-  9:"15:30-16:20", 10:"16:30-17:20"
-};
-const DAYS_IDX = [0, 1, 2, 3, 4];
-const PERIODS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-
-const SEC_COLORS = [
-  "bg-violet-100 text-violet-800 border-violet-300",
-  "bg-blue-100 text-blue-800 border-blue-300",
-  "bg-emerald-100 text-emerald-800 border-emerald-300",
-  "bg-amber-100 text-amber-800 border-amber-300",
-  "bg-rose-100 text-rose-800 border-rose-300",
-  "bg-cyan-100 text-cyan-800 border-cyan-300",
-  "bg-orange-100 text-orange-800 border-orange-300",
-  "bg-pink-100 text-pink-800 border-pink-300",
-];
+// ─── Spinner ──────────────────────────────────────────────────────────────────
 
 function Spinner() {
   return (
-    <div className="flex items-center justify-center py-10">
-      <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+    <div className="flex items-center justify-center py-20">
+      <div className="animate-spin w-8 h-8 border-2 border-primary border-t-transparent rounded-full" />
     </div>
   );
 }
@@ -49,7 +23,7 @@ function Spinner() {
 // ─── Training Dashboard ────────────────────────────────────────────────────────
 
 export function TrainingDashboard() {
-  const [stats, setStats] = useState<any>(null);
+  const [stats, setStats] = useState<GeneralStats | null>(null);
   const [currentSem, setCurrentSem] = useState<SemesterDTO | null>(null);
   const [sections, setSections] = useState<ClassSectionDTO[]>([]);
   const [semesters, setSemesters] = useState<SemesterDTO[]>([]);
@@ -84,108 +58,210 @@ export function TrainingDashboard() {
   const sem = currentSem;
   const lockedSections = sections.filter(s => s.gradesLocked).length;
 
+  // Thống kê tỉ lệ điền đầy của các lớp học phần
+  const classFillData = sections.map(sec => ({
+    name: sec.maLHP,
+    HocVien: sec.siSoHienTai ?? 0,
+    ConTrong: Math.max(0, (sec.siSoToiDa ?? 40) - (sec.siSoHienTai ?? 0)),
+  })).slice(0, 10);
+
+  // Trạng thái các lớp
+  const sectionStatusData = [
+    { name: "Đã khóa điểm", value: lockedSections, color: "#EF4444" },
+    { name: "Đang mở điểm", value: Math.max(0, sections.length - lockedSections), color: "#10B981" },
+  ];
+
   return (
-    <div className="space-y-5">
-      <div className="bg-gradient-to-r from-blue-600 to-indigo-700 rounded-2xl p-6 text-white">
-        <div className="flex items-start justify-between">
-          <div>
-            <h2 style={{ fontSize: "20px", fontWeight: 800 }}>Phòng Đào tạo</h2>
-            <p style={{ fontSize: "12px" }} className="text-blue-100 mt-0.5">Hệ thống Quản lý Đào tạo · {sem?.name ?? ""}</p>
-          </div>
-          <span className="px-3 py-1 bg-emerald-400/30 text-emerald-100 rounded-full border border-emerald-300/40" style={{ fontSize: "11px", fontWeight: 600 }}>
-            {sem?.status === "ongoing" ? "Đang diễn ra" : (sem?.status ?? "")}
-          </span>
+    <div className="space-y-6">
+      {/* Welcome Banner */}
+      <div className="bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-700 rounded-2xl p-6 text-white shadow-lg relative overflow-hidden">
+        <div className="absolute right-0 bottom-0 opacity-10 transform translate-x-12 translate-y-12">
+          <Building className="w-64 h-64" />
         </div>
-        <div className="mt-4 grid grid-cols-4 gap-3">
+        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2 bg-white/20 px-3 py-1 rounded-full w-fit mb-3">
+              <Sparkles className="w-4 h-4 text-amber-200 animate-pulse" />
+              <span style={{ fontSize: "11px", fontWeight: 600 }} className="text-white">Khu vực Điều phối Đào tạo</span>
+            </div>
+            <h2 style={{ fontSize: "24px", fontWeight: 800 }} className="tracking-tight">Nghiệp vụ phòng Quản lý Đào tạo</h2>
+            <p style={{ fontSize: "12px" }} className="text-blue-100 mt-0.5">
+              Học kỳ hoạt động: <strong className="text-white">{sem?.name ?? "Học kỳ I - 2026"}</strong> · Điều phối tuyển sinh và tổ chức chương trình dạy
+            </p>
+          </div>
+          <div className="bg-white/10 backdrop-blur-md rounded-xl p-3 border border-white/20 flex flex-col items-center justify-center text-center shrink-0 min-w-[150px]">
+            <Clock className="w-5 h-5 text-blue-200 mb-1" />
+            <span style={{ fontSize: "10px" }} className="text-blue-100 uppercase tracking-wider">Trạng thái học kỳ</span>
+            <span style={{ fontSize: "14px", fontWeight: 700 }} className="text-white mt-0.5">
+              {sem?.status === "ongoing" ? "Đang diễn ra" : "Chuẩn bị"}
+            </span>
+          </div>
+        </div>
+
+        <div className="mt-6 grid grid-cols-2 md:grid-cols-4 gap-4">
           {[
-            { label: "Lớp học phần", val: sections.length, sub: `${lockedSections} đã khóa điểm` },
-            { label: "Sinh viên đang học", val: stats?.totalStudents ?? 0, sub: "đang theo học" },
-            { label: "Cảnh báo HT", val: warnedStudents.length, sub: "cần xử lý" },
-            { label: "Môn học", val: stats?.totalCourses ?? 0, sub: "trong hệ thống" },
+            { label: "Tổng Lớp Học Phần", val: sections.length, sub: `${lockedSections} đã khóa điểm`, icon: <BookOpen className="w-4 h-4 text-blue-200" /> },
+            { label: "Sinh Viên Đang Học", val: stats?.totalStudents ?? 0, sub: "Trên hệ thống", icon: <Users className="w-4 h-4 text-blue-200" /> },
+            { label: "Cảnh Báo Học Tập", val: warnedStudents.length, sub: "Trạng thái học vụ kém", icon: <AlertCircle className="w-4 h-4 text-blue-200" /> },
+            { label: "Môn Học Quản Lý", val: stats?.totalCourses ?? 0, sub: "Chương trình đào tạo", icon: <Award className="w-4 h-4 text-blue-200" /> },
           ].map(s => (
-            <div key={s.label} className="bg-white/15 rounded-xl p-3">
-              <p style={{ fontSize: "10px" }} className="text-blue-100">{s.label}</p>
-              <p style={{ fontSize: "24px", fontWeight: 700 }}>{s.val}</p>
-              <p style={{ fontSize: "10px" }} className="text-blue-200">{s.sub}</p>
+            <div key={s.label} className="bg-white/10 hover:bg-white/15 transition-all border border-white/10 rounded-xl p-3.5">
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <p style={{ fontSize: "10.5px" }} className="text-blue-100">{s.label}</p>
+                {s.icon}
+              </div>
+              <p style={{ fontSize: "22px", fontWeight: 800 }} className="text-white">{s.val}</p>
+              <p style={{ fontSize: "9.5px" }} className="text-blue-200 mt-1 truncate">{s.sub}</p>
             </div>
           ))}
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-4">
-        <div className="col-span-2 bg-card rounded-xl border border-border p-4">
-          <h3 style={{ fontSize: "13px", fontWeight: 600 }} className="text-foreground mb-3 flex items-center gap-1.5">
-            <BookOpen className="w-4 h-4 text-blue-500" /> Lớp học phần học kỳ này
-          </h3>
-          <div className="space-y-2 max-h-72 overflow-y-auto">
-            {sections.map(sec => {
-              const pct = sec.siSoToiDa ? Math.round(((sec.siSoHienTai ?? 0) / sec.siSoToiDa) * 100) : 0;
-              return (
-                <div key={sec.maLHP} className="p-2.5 bg-muted/30 rounded-lg grid grid-cols-5 gap-2 items-center">
-                  <div className="col-span-2">
-                    <span style={{ fontSize: "12px", fontWeight: 600 }} className="text-foreground">{sec.maLHP}</span>
-                    <p style={{ fontSize: "11px" }} className="text-muted-foreground truncate">{sec.maMH}</p>
-                  </div>
-                  <div>
-                    <p style={{ fontSize: "11px" }} className="text-muted-foreground">{sec.maGV}</p>
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-1 mb-0.5">
-                      <span style={{ fontSize: "11px" }} className="text-muted-foreground">{sec.siSoHienTai ?? 0}/{sec.siSoToiDa ?? 0}</span>
-                    </div>
-                    <div className="h-1 bg-muted rounded-full overflow-hidden w-16">
-                      <div className={`h-full rounded-full ${pct >= 90 ? "bg-red-500" : pct >= 70 ? "bg-amber-500" : "bg-emerald-500"}`} style={{ width: `${pct}%` }} />
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${sec.gradesLocked ? "bg-muted text-muted-foreground" : "bg-emerald-100 text-emerald-700"}`}>
-                      {sec.gradesLocked ? "Đã đóng" : "Đang mở"}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
+      {/* Interactive Charts Row */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Student enrollment per class chart */}
+        <div className="bg-card rounded-xl border border-border p-5 lg:col-span-2">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h3 style={{ fontSize: "14px", fontWeight: 700 }} className="text-foreground">Tình Trạng Sĩ Số Lớp Học Phần</h3>
+              <p style={{ fontSize: "11px" }} className="text-muted-foreground">Số lượng học viên đã đăng ký và số chỗ trống khả dụng</p>
+            </div>
+            <BarChart3 className="w-5 h-5 text-indigo-500" />
+          </div>
+          <div className="h-[240px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={classFillData} margin={{ top: 10, right: 10, left: -25, bottom: 0 }} stackOffset="expand">
+                <CartesianGrid strokeDasharray="3 3" className="stroke-border/50" />
+                <XAxis dataKey="name" tickLine={false} axisLine={false} className="text-[11px] fill-muted-foreground" />
+                <YAxis tickLine={false} axisLine={false} className="text-[11px] fill-muted-foreground" />
+                <Tooltip contentStyle={{ background: "hsl(var(--card))", borderColor: "hsl(var(--border))", borderRadius: "8px" }} />
+                <Bar dataKey="HocVien" fill="#4F46E5" stackId="a" name="Đã đăng ký" />
+                <Bar dataKey="ConTrong" fill="#E2E8F0" stackId="a" name="Cơ hội đăng ký" />
+              </BarChart>
+            </ResponsiveContainer>
           </div>
         </div>
 
-        <div className="space-y-3">
-          <div className="bg-card rounded-xl border border-border p-4">
-            <h3 style={{ fontSize: "13px", fontWeight: 600 }} className="text-foreground mb-3">Học kỳ gần đây</h3>
-            <div className="space-y-2">
-              {[...semesters].reverse().slice(0, 4).map(s => (
-                <div key={s.id} className="flex items-center justify-between">
-                  <span style={{ fontSize: "12px" }} className="text-foreground">{s.name}</span>
-                  <span className={`px-2 py-0.5 rounded-md font-medium ${s.status === "ongoing" ? "bg-emerald-100 text-emerald-700" : s.status === "closed" ? "bg-muted text-muted-foreground" : "bg-blue-100 text-blue-700"}`} style={{ fontSize: "11px" }}>
-                    {s.status === "ongoing" ? "Đang diễn ra" : s.status === "closed" ? "Đã kết thúc" : "Sắp tới"}
-                  </span>
-                </div>
-              ))}
+        {/* Section Grade Status Pie chart */}
+        <div className="bg-card rounded-xl border border-border p-5">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h3 style={{ fontSize: "14px", fontWeight: 700 }} className="text-foreground">Trạng Thái Nhập Điểm Lớp Học Phần</h3>
+              <p style={{ fontSize: "11px" }} className="text-muted-foreground">Tổng quan tỷ lệ lớp đã khóa điểm và lớp đang mở</p>
+            </div>
+            <Award className="w-5 h-5 text-indigo-500" />
+          </div>
+          <div className="h-[180px] w-full flex items-center justify-center">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={sectionStatusData.filter(v => v.value > 0)}
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={50}
+                  outerRadius={70}
+                  paddingAngle={5}
+                  dataKey="value"
+                >
+                  {sectionStatusData.filter(v => v.value > 0).map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={entry.color} />
+                  ))}
+                </Pie>
+                <Tooltip contentStyle={{ background: "hsl(var(--card))", borderColor: "hsl(var(--border))", borderRadius: "8px" }} />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="space-y-2 mt-4">
+            <div className="flex items-center justify-between text-xs">
+              <span className="flex items-center gap-1.5 text-muted-foreground">
+                <span className="w-2.5 h-2.5 rounded-full bg-red-500" />
+                Đã hoàn tất nhập điểm (Khóa)
+              </span>
+              <span className="font-bold text-foreground">{lockedSections} lớp</span>
+            </div>
+            <div className="flex items-center justify-between text-xs">
+              <span className="flex items-center gap-1.5 text-muted-foreground">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                Đang cập nhật (Mở)
+              </span>
+              <span className="font-bold text-foreground">{Math.max(0, sections.length - lockedSections)} lớp</span>
             </div>
           </div>
+        </div>
+      </div>
 
-          <div className="bg-card rounded-xl border border-border p-4">
-            <h3 style={{ fontSize: "13px", fontWeight: 600 }} className="text-foreground mb-2 flex items-center gap-1.5">
-              <AlertTriangle className="w-4 h-4 text-amber-500" /> Cảnh báo học tập
-            </h3>
-            <p style={{ fontSize: "24px", fontWeight: 800 }} className="text-amber-600">{warnedStudents.length}</p>
-            <p style={{ fontSize: "11px" }} className="text-muted-foreground">sinh viên bị cảnh báo</p>
-            <div className="mt-2 space-y-1">
-              {warnedStudents.map(s => (
-                <div key={s.maSV} className="flex items-center gap-2">
-                  <AlertTriangle className="w-3 h-3 text-amber-500 shrink-0" />
-                  <span style={{ fontSize: "11px" }} className="text-foreground">{s.hoTen}</span>
-                  <span style={{ fontSize: "10px" }} className="text-muted-foreground ml-auto">GPA {s.diemTBTichLuy?.toFixed(2) ?? "—"}</span>
-                </div>
-              ))}
+      {/* Bottom Grid: Class Sections List & Student Warning List */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Class Sections table */}
+        <div className="bg-card rounded-xl border border-border p-5">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h3 style={{ fontSize: "14px", fontWeight: 700 }} className="text-foreground">Danh Sách Lớp Học Phần Học Kỳ</h3>
+              <p style={{ fontSize: "11px" }} className="text-muted-foreground">Tình trạng vận hành các lớp học phần học kỳ hiện tại</p>
             </div>
+            <span className="text-xs font-semibold text-indigo-500 bg-indigo-500/10 px-2.5 py-1 rounded-full">{sections.length} Lớp</span>
+          </div>
+          <div className="space-y-3 max-h-[320px] overflow-y-auto pr-1">
+            {sections.map(sec => {
+              const pct = sec.siSoToiDa ? Math.round(((sec.siSoHienTai ?? 0) / sec.siSoToiDa) * 100) : 0;
+              return (
+                <div key={sec.maLHP} className="p-3.5 bg-muted/20 border border-border/50 rounded-xl flex items-center justify-between gap-4 hover:bg-muted/30 transition-all">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 mb-1">
+                      <span style={{ fontSize: "12.5px", fontWeight: 700 }} className="text-foreground">{sec.maLHP}</span>
+                      <span className="px-1.5 py-0.5 bg-muted text-muted-foreground rounded text-[10px] font-mono">{sec.maMH}</span>
+                    </div>
+                    <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
+                      <span>Giảng viên: <strong className="text-foreground font-semibold">{sec.maGV}</strong></span>
+                      <span>Sĩ số: <strong className="text-foreground font-semibold">{sec.siSoHienTai ?? 0}/{sec.siSoToiDa ?? 40}</strong></span>
+                    </div>
+                  </div>
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${sec.gradesLocked ? "bg-red-500/10 text-red-600 dark:text-red-400" : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"}`}>
+                    {sec.gradesLocked ? "Đóng điểm" : "Mở điểm"}
+                  </span>
+                </div>
+              );
+            })}
+            {sections.length === 0 && (
+              <p style={{ fontSize: "12px" }} className="text-muted-foreground text-center py-8">Không tìm thấy lớp học phần nào phù hợp</p>
+            )}
+          </div>
+        </div>
+
+        {/* Warnings list */}
+        <div className="bg-card rounded-xl border border-border p-5">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h3 style={{ fontSize: "14px", fontWeight: 700 }} className="text-foreground">Cảnh Báo Học Vụ Khẩn</h3>
+              <p style={{ fontSize: "11px" }} className="text-muted-foreground">Sinh viên học vụ yếu hoặc nợ học phí vượt ngưỡng cảnh báo</p>
+            </div>
+            <AlertCircle className="w-5 h-5 text-red-500 animate-bounce" />
+          </div>
+          <div className="space-y-3 max-h-[320px] overflow-y-auto pr-1">
+            {warnedStudents.map(std => (
+              <div key={std.maSV} className="p-3.5 bg-red-500/5 hover:bg-red-500/10 border border-red-500/10 rounded-xl flex items-center justify-between gap-4 transition-all">
+                <div className="min-w-0">
+                  <p style={{ fontSize: "12.5px", fontWeight: 700 }} className="text-red-600 dark:text-red-400">{std.hoTen}</p>
+                  <p style={{ fontSize: "10.5px" }} className="text-muted-foreground mt-0.5">Mã SV: {std.maSV} · Lớp chuyên ngành: {std.maLop ?? "—"}</p>
+                  <p style={{ fontSize: "10px" }} className="text-red-500/80 mt-1 font-semibold">Lý do: Tích lũy kém & Cảnh cáo học tập học kỳ</p>
+                </div>
+                <span className="px-2.5 py-1 rounded bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-400 text-xs font-bold shrink-0">
+                  Cần xử lý
+                </span>
+              </div>
+            ))}
+            {warnedStudents.length === 0 && (
+              <div className="text-center py-10">
+                <CheckCircle className="w-10 h-10 text-emerald-500 mx-auto mb-2" />
+                <p style={{ fontSize: "12px" }} className="text-muted-foreground">Hệ thống không ghi nhận cảnh vụ nào!</p>
+              </div>
+            )}
           </div>
         </div>
       </div>
     </div>
   );
 }
-
-// ─── Semester Management ───────────────────────────────────────────────────────
 
 export function SemesterManagement() {
   const [semesters, setSemesters] = useState<SemesterDTO[]>([]);
