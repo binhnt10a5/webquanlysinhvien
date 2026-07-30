@@ -526,8 +526,10 @@ export interface SubsidyApplicationDTO {
 }
 
 export const subsidyApplicationAPI = {
-  apply:    (formData: FormData) =>
-    http.post<SubsidyApplicationDTO>("/subsidy/apply", formData),
+  apply:    async (formData: FormData) => {
+    const res = await fetch(`${BASE_URL}/subsidy/apply`, { method: "POST", headers: { Authorization: `Bearer ${getToken()}` }, body: formData });
+    return handleResponse<SubsidyApplicationDTO>(res);
+  },
   getMy:    () => http.get<SubsidyApplicationDTO[]>("/subsidy/my"),
   getPending: () => http.get<SubsidyApplicationDTO[]>("/subsidy/pending"),
   getAll:    () => http.get<SubsidyApplicationDTO[]>("/subsidy/all"),

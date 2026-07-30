@@ -517,13 +517,14 @@ export function GradeInput({ user }: { user: AppUser }) {
   };
 
   const handleSave = async () => {
-    const batchGrades = grades.map(g => {
-      const qtStr = localGrades[g.maSV]?.qt ?? String(g.diemQT ?? "");
-      const thiStr = localGrades[g.maSV]?.thi ?? String(g.diemThi ?? "");
+    const batchGrades = students.map(student => {
+      const g = grades.find(grade => grade.maSV === student.maSV) || {};
+      const qtStr = localGrades[student.maSV]?.qt ?? (g.diemQT != null ? String(g.diemQT) : "");
+      const thiStr = localGrades[student.maSV]?.thi ?? (g.diemThi != null ? String(g.diemThi) : "");
       const qt = parseFloat(qtStr);
       const thi = parseFloat(thiStr);
       return {
-        maSV: g.maSV,
+        maSV: student.maSV,
         diemQT: !isNaN(qt) ? qt : g.diemQT,
         diemThi: !isNaN(thi) ? thi : g.diemThi,
       };
@@ -553,7 +554,7 @@ export function GradeInput({ user }: { user: AppUser }) {
   };
 
   const stats = {
-    total: grades.length,
+    total: students.length,
     hasQT: grades.filter(g => g.diemQT != null).length,
     hasThi: grades.filter(g => g.diemThi != null).length,
     hasTK: grades.filter(g => g.diemTongKet != null).length,
@@ -623,18 +624,25 @@ export function GradeInput({ user }: { user: AppUser }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {grades.map((g, i) => {
-                const student = studentMap[g.maSV];
+              {students.map((student, i) => {
+                const g = grades.find(grade => grade.maSV === student.maSV) || {
+                  maSV: student.maSV,
+                  maLHP: sectionId,
+                  diemQT: null,
+                  diemThi: null,
+                  diemTongKet: null,
+                  xepLoai: null
+                };
                 const tk = previewTK(g);
                 const displayTK = tk ?? g.diemTongKet;
                 const qtVal = getQT(g);
                 const thiVal = getThi(g);
                 return (
-                  <tr key={g.maSV} className="hover:bg-muted/10">
+                  <tr key={student.maSV} className="hover:bg-muted/10">
                     <td className="px-3 py-2 text-muted-foreground" style={{ fontSize: "11px" }}>{i + 1}</td>
-                    <td className="px-3 py-2 font-mono text-muted-foreground" style={{ fontSize: "11px" }}>{g.maSV}</td>
-                    <td className="px-3 py-2 font-medium text-foreground">{student?.hoTen ?? g.maSV}</td>
-                    <td className="px-3 py-2 text-muted-foreground">{student?.maLop ?? "—"}</td>
+                    <td className="px-3 py-2 font-mono text-muted-foreground" style={{ fontSize: "11px" }}>{student.maSV}</td>
+                    <td className="px-3 py-2 font-medium text-foreground">{student.hoTen}</td>
+                    <td className="px-3 py-2 text-muted-foreground">{student.maLop ?? "—"}</td>
                     <td className="px-3 py-2">
                       {locked ? (
                         <span className={`font-medium ${g.diemQT != null && g.diemQT < 5 ? "text-red-600" : "text-foreground"}`}>{g.diemQT?.toFixed(1) ?? "—"}</span>
@@ -642,7 +650,7 @@ export function GradeInput({ user }: { user: AppUser }) {
                         <input
                           type="text" inputMode="decimal"
                           value={qtVal}
-                          onChange={e => handleInput(g.maSV, "qt", e.target.value)}
+                          onChange={e => handleInput(student.maSV, "qt", e.target.value)}
                           onKeyDown={handleTabKey}
                           placeholder="0–10"
                           className="grade-input-field w-16 px-2 py-1 bg-background border border-border rounded text-foreground text-center focus:outline-none focus:ring-1 focus:ring-primary"
@@ -657,7 +665,7 @@ export function GradeInput({ user }: { user: AppUser }) {
                         <input
                           type="text" inputMode="decimal"
                           value={thiVal}
-                          onChange={e => handleInput(g.maSV, "thi", e.target.value)}
+                          onChange={e => handleInput(student.maSV, "thi", e.target.value)}
                           onKeyDown={handleTabKey}
                           placeholder="0–10"
                           className="grade-input-field w-16 px-2 py-1 bg-background border border-border rounded text-foreground text-center focus:outline-none focus:ring-1 focus:ring-primary"
@@ -680,7 +688,7 @@ export function GradeInput({ user }: { user: AppUser }) {
               })}
             </tbody>
           </table>
-          {grades.length === 0 && (
+          {students.length === 0 && (
             <div className="py-8 text-center text-muted-foreground" style={{ fontSize: "12px" }}>Không có sinh viên trong lớp</div>
           )}
         </div>

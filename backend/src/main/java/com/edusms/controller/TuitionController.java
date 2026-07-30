@@ -181,6 +181,108 @@ public class TuitionController {
         return ResponseEntity.ok(ApiResponse.ok(mapped));
     }
 
+    @PostMapping("/pay")
+    @Transactional
+    public ResponseEntity<?> pay(@RequestBody Map<String, Object> body) {
+        String username = (String) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        var userOpt = userRepo.findByUsername(username);
+        if (userOpt.isEmpty()) return ResponseEntity.status(404).body(ApiResponse.error("Không tìm thấy người dùng"));
+        String maSV = userOpt.get().getRefId();
+
+        String maHK = (String) body.get("maHK");
+        if (maHK == null || maHK.isBlank()) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Thiếu mã học kỳ"));
+        }
+
+        BigDecimal soTien;
+        try {
+            soTien = new BigDecimal(body.get("soTien").toString());
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Số tiền không hợp lệ"));
+        }
+
+        if (soTien.compareTo(BigDecimal.ZERO) <= 0) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Số tiền thanh toán phải lớn hơn 0"));
+        }
+
+        String phuongThuc = (String) body.get("phuongThuc");
+        if (phuongThuc == null) phuongThuc = "vnpay";
+
+        var tOpt = tuitionRepo.findByMaSVAndMaHK(maSV, maHK);
+        if (tOpt.isEmpty()) {
+            return ResponseEntity.status(404).body(ApiResponse.error("Không tìm thấy thông tin học phí học kỳ này"));
+        }
+
+        Tuition t = tOpt.get();
+        BigDecimal phaiDong = t.getSoTienPhaiDong() != null ? t.getSoTienPhaiDong() : BigDecimal.ZERO;
+        BigDecimal daDongCu = t.getSoTienDaDong() != null ? t.getSoTienDaDong() : BigDecimal.ZERO;
+        
+        BigDecimal conPhaiDong = phaiDong.subtract(daDongCu);
+        if (conPhaiDong.compareTo(BigDecimal.ZERO) <= 0) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Học phí học kỳ này đã được đóng đủ"));
+        }
+
+        BigDecimal daDongMoi = daDongCu.add(soTien);
+
+        if (daDongMoi.compareTo(phaiDong) > 0) {
+            t.setSoDu(daDongMoi.subtract(phaiDong));
+            t.setSoTienDaDong(phaiDong);
+            t.setTrangThai("paid");
+        } else {
+            t.setSoTienDaDong(daDongMoi);
+            if (daDongMoi.compareTo(phaiDong) == 0) {
+                t.setTrangThai("paid");
+            } else {
+                t.setTrangThai("partial");
+            }
+        }
+
+        t.setThoiGianCapNhat(LocalDateTime.now());
+        
+        String ptText = "vnpay".equalsIgnoreCase(phuongThuc) ? "VNPay" : 
+                       "momo".equalsIgnoreCase(phuongThuc) ? "MoMo" : "Chuyển khoản";
+        
+        String formattedTime = LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy"));
+        String newGhiChu = "Đã đóng " + String.format("%,d", soTien.longValue()) + " đ qua " + ptText + " lúc " + formattedTime;
+        if (t.getGhiChu() != null && !t.getGhiChu().isBlank()) {
+            t.setGhiChu(t.getGhiChu() + " | " + newGhiChu);
+        } else {
+            t.setGhiChu(newGhiChu);
+        }
+                    
+        tuitionRepo.save(t);
+        
+        // Cập nhật trạng thái đóng học phí tổng quan của sinh viên
+        studentRepo.findById(maSV).ifPresent(sv -> {
+            List<Tuition> svTuitions = tuitionRepo.findByMaSV(maSV);
+            boolean allPaid = true;
+            boolean hasPartial = false;
+            boolean hasPaid = false;
+            
+            for (Tuition tu : svTuitions) {
+                if ("paid".equalsIgnoreCase(tu.getTrangThai())) {
+                    hasPaid = true;
+                } else if ("partial".equalsIgnoreCase(tu.getTrangThai())) {
+                    allPaid = false;
+                    hasPartial = true;
+                } else {
+                    allPaid = false;
+                }
+            }
+            
+            if (allPaid) {
+                sv.setTrangThaiHocPhi("paid");
+            } else if (hasPartial || hasPaid) {
+                sv.setTrangThaiHocPhi("partial");
+            } else {
+                sv.setTrangThaiHocPhi("unpaid");
+            }
+            studentRepo.save(sv);
+        });
+
+        return ResponseEntity.ok(ApiResponse.ok("Thanh toán học phí thành công", buildTuitionMap(t)));
+    }
+
     private Map<String, Object> buildTuitionMap(Tuition t) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", t.getId());

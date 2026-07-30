@@ -55,7 +55,7 @@ public class SubsidyController {
         // Nếu có file → lưu vào disk
         if (file != null && !file.isEmpty()) {
             try {
-                Path dir = Paths.get(uploadDir);
+                Path dir = Paths.get(uploadDir).toAbsolutePath().normalize();
                 if (!Files.exists(dir)) Files.createDirectories(dir);
                 String fileName = System.currentTimeMillis() + "_" + file.getOriginalFilename();
                 Path filePath = dir.resolve(fileName);
@@ -223,7 +223,7 @@ public class SubsidyController {
     @GetMapping("/files/{filename}")
     public ResponseEntity<Resource> serveFile(@PathVariable String filename) {
         try {
-            Path filePath = Paths.get(uploadDir).resolve(filename).normalize();
+            Path filePath = Paths.get(uploadDir).toAbsolutePath().normalize().resolve(filename).normalize();
             Resource resource = new UrlResource(filePath.toUri());
             if (resource.exists() && resource.isReadable()) {
                 return ResponseEntity.ok()

@@ -61,8 +61,58 @@ public class DashboardController {
         Map<String,Object> d = new HashMap<>();
         if (studentOpt.isPresent()) {
             var s = studentOpt.get();
-            d.put("gpa", s.getDiemTBTichLuy() != null ? s.getDiemTBTichLuy() : 0.0);
-            d.put("accumulatedCredits", s.getTinChiTichLuy() != null ? s.getTinChiTichLuy() : 0);
+            
+            // Tính toán động số tín chỉ tích lũy và GPA dựa trên bảng điểm thực tế
+            List<com.edusms.entity.Grade> studentGrades = gradeRepo.findByMaSV(s.getMaSV());
+            int calculatedCredits = 0;
+            double totalWeightedGrade = 0.0;
+            int totalCreditsForGpa = 0;
+
+            for (com.edusms.entity.Grade g : studentGrades) {
+                if (g.getDiemTongKet() != null) {
+                    var secOpt = classSectionRepo.findById(g.getMaLHP());
+                    if (secOpt.isPresent()) {
+                        var sec = secOpt.get();
+                        if (sec.getMaMH() != null) {
+                            var courseOpt = courseRepo.findById(sec.getMaMH());
+                            if (courseOpt.isPresent()) {
+                                var course = courseOpt.get();
+                                int credits = course.getSoTinChi() != null ? course.getSoTinChi() : 0;
+                                
+                                // Chỉ tích lũy tín chỉ nếu điểm tổng kết >= 5.0 (Đạt)
+                                if (g.getDiemTongKet() >= 5.0) {
+                                    calculatedCredits += credits;
+                                }
+                                
+                                // Tính điểm trung bình tích lũy (GPA)
+                                totalWeightedGrade += g.getDiemTongKet() * credits;
+                                totalCreditsForGpa += credits;
+                            }
+                        }
+                    }
+                }
+            }
+
+            double calculatedGpa = totalCreditsForGpa > 0 
+                ? Math.round((totalWeightedGrade / totalCreditsForGpa) * 100.0) / 100.0 
+                : 0.0;
+
+            // Đồng bộ ngược lại database nếu có sự thay đổi dữ liệu
+            boolean changed = false;
+            if (s.getTinChiTichLuy() == null || s.getTinChiTichLuy() != calculatedCredits) {
+                s.setTinChiTichLuy(calculatedCredits);
+                changed = true;
+            }
+            if (s.getDiemTBTichLuy() == null || Math.abs(s.getDiemTBTichLuy() - calculatedGpa) > 0.01) {
+                s.setDiemTBTichLuy(calculatedGpa);
+                changed = true;
+            }
+            if (changed) {
+                studentRepo.save(s);
+            }
+
+            d.put("gpa", calculatedGpa);
+            d.put("accumulatedCredits", calculatedCredits);
             d.put("currentCourseCount", regRepo.findByMaSV(s.getMaSV()).size());
             d.put("tuitionDebt", "unpaid".equals(s.getTrangThaiHocPhi()) ? 1500000 : 0);
         } else {

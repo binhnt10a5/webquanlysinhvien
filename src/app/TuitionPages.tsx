@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import {
   semesterAPI, tuitionAPI, tuitionConfigAPI, subsidyPolicyAPI,
-  facultyAPI, subsidyApplicationAPI,
+  facultyAPI, subsidyApplicationAPI, BASE_URL,
 } from "./services/api";
 import type {
   SemesterDTO, TuitionDTO, TuitionConfigDTO, SubsidyPolicyDTO,
@@ -18,7 +18,8 @@ function fmtMoney(n: number | undefined | null) {
   return n.toLocaleString("vi-VN") + " đ";
 }
 
-function statusBadge(s: string | undefined) {
+function statusBadge(s: string | undefined, soTinChi?: number) {
+  if (soTinChi === 0) return <span className="px-3 py-1 rounded-full text-sm font-semibold bg-gray-100 text-gray-500">Chưa đăng ký</span>;
   if (s === "paid") return <span className="px-3 py-1 rounded-full text-sm font-semibold bg-emerald-100 text-emerald-700">Đã đóng đủ</span>;
   if (s === "partial") return <span className="px-3 py-1 rounded-full text-sm font-semibold bg-amber-100 text-amber-700">Đã đóng một phần</span>;
   return <span className="px-3 py-1 rounded-full text-sm font-semibold bg-rose-100 text-rose-700">Chưa đóng</span>;
@@ -34,7 +35,7 @@ function csLabel(c?:string){return c?(CS_LABELS[c]??c):"—";}
 async function viewFile(filename: string) {
   try {
     const token = localStorage.getItem("auth_token");
-    const res = await fetch(`/api/subsidy/files/${filename}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    const res = await fetch(`${BASE_URL}/subsidy/files/${filename}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
     if (!res.ok) { toast.error("Không thể tải file"); return; }
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
@@ -91,7 +92,7 @@ export function StudentTuition({ user }: { user: AppUser }) {
     const max=(selected.soTienPhaiDong??0)-(selected.soTienDaDong??0);
     if(payAmount>max){toast.error("Vượt quá số tiền còn lại");return;}
     setPaying(true);
-    try{await tuitionAPI.pay({maHK:selected.maHK,soTien:payAmount,phuongThuc:payMethod});toast.success("OK!");setShowModal(false);load();}
+    try{await tuitionAPI.pay({maHK:selected.maHK,soTien:payAmount,phuongThuc:payMethod});toast.success("Thanh toán thành công " + fmtMoney(payAmount) + "!");setShowModal(false);load();}
     catch(e:any){toast.error(e.message);}finally{setPaying(false);}
   };
 
@@ -112,7 +113,7 @@ export function StudentTuition({ user }: { user: AppUser }) {
 
     {/* ── Trạng thái + Thanh toán ── */}
     <div className="flex items-center gap-3 flex-wrap">
-      <span className="text-sm text-gray-600">Trạng thái:</span>{statusBadge(latest?.trangThai)}
+      <span className="text-sm text-gray-600">Trạng thái:</span>{statusBadge(latest?.trangThai, latest?.soTinChi)}
       {latest?.dienChinhSach&&<span className="px-3 py-1 bg-violet-100 text-violet-700 rounded-full text-sm">{csLabel(latest.dienChinhSach)}</span>}
       {latest?.trangThai!=="paid"&&<button onClick={()=>latest&&openPay(latest)} className="ml-auto flex items-center gap-2 bg-violet-600 text-white px-4 py-2 rounded-lg text-sm"><CreditCard className="w-4 h-4"/>Thanh toán ngay</button>}
     </div>
@@ -137,14 +138,14 @@ export function StudentTuition({ user }: { user: AppUser }) {
       <table className="w-full text-sm"><thead className="bg-gray-50"><tr>{["Học kỳ","TC","Học phí","Giảm trừ","Chính sách","Phải đóng","Đã đóng","Số dư","Hạn","Trạng thái",""].map(h=><th key={h} className="px-3 py-2.5 text-left text-xs font-medium text-gray-500 uppercase">{h}</th>)}</tr></thead>
       <tbody className="divide-y divide-gray-100">
         {tuitions.length===0&&<tr><td colSpan={11} className="py-8 text-center text-gray-400">Chưa có dữ liệu</td></tr>}
-        {tuitions.map((t,i)=>(<tr key={i} className={t.trangThai==="unpaid"?"bg-red-50":t.trangThai==="partial"?"bg-amber-50":""}>
+        {tuitions.map((t,i)=>(<tr key={i} className={t.soTinChi===0?"":t.trangThai==="unpaid"?"bg-red-50":t.trangThai==="partial"?"bg-amber-50":""}>
           <td className="px-3 py-2.5 font-medium">{t.maHK}</td><td className="px-3 py-2.5">{t.soTinChi}</td>
           <td className="px-3 py-2.5">{fmtMoney(t.tongHocPhi)}</td><td className="px-3 py-2.5 text-emerald-600">-{fmtMoney(t.giamTru)}</td>
           <td className="px-3 py-2.5">{t.dienChinhSach?<span className="px-2 py-0.5 bg-violet-100 text-violet-700 rounded-full text-xs">{csLabel(t.dienChinhSach)}</span>:"—"}</td>
           <td className="px-3 py-2.5 font-medium">{fmtMoney(t.soTienPhaiDong)}</td><td className="px-3 py-2.5 text-emerald-600">{fmtMoney(t.soTienDaDong)}</td>
           <td className="px-3 py-2.5">{t.soDu?<span className="text-violet-600 font-medium">{fmtMoney(t.soDu)}</span>:"—"}</td>
           <td className="px-3 py-2.5 whitespace-nowrap">{t.hanDong?new Date(t.hanDong).toLocaleDateString("vi-VN"):"—"}</td>
-          <td className="px-3 py-2.5">{statusBadge(t.trangThai)}</td>
+          <td className="px-3 py-2.5">{statusBadge(t.trangThai, t.soTinChi)}</td>
           <td className="px-3 py-2.5">{t.trangThai!=="paid"&&<button onClick={()=>openPay(t)} className="text-violet-600 text-xs font-medium">Thanh toán</button>}</td>
         </tr>))}
       </tbody></table>
@@ -203,6 +204,7 @@ export function TrainingTuitionManagement() {
   const PAGE_SIZE=15;
   const [subApps,setSubApps]=useState<SubsidyApplicationDTO[]>([]);
   const [subLoading,setSubLoading]=useState(false);
+  const [detailApp,setDetailApp]=useState<SubsidyApplicationDTO|null>(null);
 
   useEffect(()=>{(async()=>{const[sems,pols]=await Promise.all([semesterAPI.getAll(),subsidyPolicyAPI.getAll().catch(()=>[]as SubsidyPolicyDTO[])]);setSemesters(sems);setSemFilter(sems[0]?.code??"");setPolicies(Array.isArray(pols)?pols:[]);})().catch(console.error);},[]);
   useEffect(()=>{if(semFilter)loadData();},[semFilter]);
@@ -223,7 +225,7 @@ export function TrainingTuitionManagement() {
   const paged=filtered.slice(page*PAGE_SIZE,(page+1)*PAGE_SIZE);
   const totalPages=Math.ceil(filtered.length/PAGE_SIZE);
 
-  const stats=useMemo(()=>{const total=tuitions.length;const paid=tuitions.filter(t=>t.trangThai==="paid").length;const partial=tuitions.filter(t=>t.trangThai==="partial").length;const unpaid=tuitions.filter(t=>t.trangThai==="unpaid").length;const totalAmount=tuitions.reduce((s,t)=>s+(t.tongHocPhi??0),0);const totalDiscount=tuitions.reduce((s,t)=>s+(t.giamTru??0),0);const rate=total?Math.round((paid/total)*100):0;return{total,paid,partial,unpaid,totalAmount,totalDiscount,rate};},[tuitions]);
+  const stats=useMemo(()=>{const total=tuitions.length;const paid=tuitions.filter(t=>t.trangThai==="paid"&&(t.soTinChi??0)>0).length;const partial=tuitions.filter(t=>t.trangThai==="partial"&&(t.soTinChi??0)>0).length;const unpaid=tuitions.filter(t=>t.trangThai==="unpaid"&&(t.soTinChi??0)>0).length;const totalAmount=tuitions.reduce((s,t)=>s+(t.tongHocPhi??0),0);const totalDiscount=tuitions.reduce((s,t)=>s+(t.giamTru??0),0);const totalWithCredits=tuitions.filter(t=>(t.soTinChi??0)>0).length;const rate=totalWithCredits?Math.round((paid/totalWithCredits)*100):0;return{total,paid,partial,unpaid,totalAmount,totalDiscount,rate};},[tuitions]);
 
   return (<div className="p-6 space-y-4 max-w-7xl mx-auto">
     <div className="flex items-center justify-between">
@@ -244,12 +246,12 @@ export function TrainingTuitionManagement() {
         <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="bg-gray-50"><tr>{["Mã SV","Họ tên","Lớp","TC","Học phí","Giảm trừ","Chính sách","Phải đóng","Đã đóng","Hạn","Trạng thái",""].map(h=><th key={h} className="px-3 py-2.5 text-left text-xs font-medium text-gray-500 uppercase whitespace-nowrap">{h}</th>)}</tr></thead>
         <tbody className="divide-y divide-gray-100">
           {paged.length===0&&<tr><td colSpan={12} className="py-8 text-center text-gray-400">Chưa có dữ liệu. Nhấn "Tạo học phí" để tính toán.</td></tr>}
-          {paged.map(t=>{const pol=policies.find(p=>p.dienChinhSach===t.dienChinhSach&&p.active);return(<tr key={t.id} className={t.trangThai==="unpaid"?"bg-red-50":t.trangThai==="partial"?"bg-amber-50":""}>
+          {paged.map(t=>{const pol=policies.find(p=>p.dienChinhSach===t.dienChinhSach&&p.active);return(<tr key={t.id} className={t.soTinChi===0?"":t.trangThai==="unpaid"?"bg-red-50":t.trangThai==="partial"?"bg-amber-50":""}>
             <td className="px-3 py-2.5 font-mono text-xs">{t.maSV}</td><td className="px-3 py-2.5 font-medium">{t.hoTen??"—"}</td><td className="px-3 py-2.5 text-gray-500">{t.maLop??"—"}</td>
             <td className="px-3 py-2.5 font-semibold">{t.soTinChi}</td><td className="px-3 py-2.5">{fmtMoney(t.tongHocPhi)}</td><td className="px-3 py-2.5 text-emerald-600">-{fmtMoney(t.giamTru)}</td>
             <td className="px-3 py-2.5">{pol?<span className="px-2 py-0.5 bg-violet-100 text-violet-700 rounded-full text-xs">{csLabel(t.dienChinhSach)} ({pol.mucGiam}%)</span>:<span className="text-gray-400">—</span>}</td>
             <td className="px-3 py-2.5 font-medium">{fmtMoney(t.soTienPhaiDong)}</td><td className="px-3 py-2.5 text-emerald-600">{fmtMoney(t.soTienDaDong)}</td>
-            <td className="px-3 py-2.5 whitespace-nowrap">{t.hanDong?new Date(t.hanDong).toLocaleDateString("vi-VN"):"—"}</td><td className="px-3 py-2.5">{statusBadge(t.trangThai)}</td>
+            <td className="px-3 py-2.5 whitespace-nowrap">{t.hanDong?new Date(t.hanDong).toLocaleDateString("vi-VN"):"—"}</td><td className="px-3 py-2.5">{statusBadge(t.trangThai, t.soTinChi)}</td>
             <td className="px-3 py-2.5"><button onClick={()=>setEditItem({...t})} className="text-violet-600"><Edit2 className="w-4 h-4"/></button></td>
           </tr>);})}
         </tbody></table></div>
@@ -270,7 +272,7 @@ export function TrainingTuitionManagement() {
         <div className="px-4 py-2 bg-amber-50 border-b"><span className="text-sm font-medium text-amber-700">⏳ Chờ duyệt ({pending.length})</span></div>
         <table className="w-full text-sm"><thead className="bg-gray-50"><tr>{["Mã SV","Họ tên","Lớp","Diện","Học kỳ","Giấy tờ","Ngày nộp",""].map(h=><th key={h} className="px-3 py-2.5 text-left text-xs font-medium text-gray-500 uppercase">{h}</th>)}</tr></thead>
         <tbody className="divide-y divide-gray-100">
-          {pending.map(a=>(<tr key={a.id} className="bg-amber-50">
+          {pending.map(a=>(<tr key={a.id} onClick={()=>setDetailApp(a)} className="cursor-pointer hover:brightness-95 bg-amber-50">
             <td className="px-3 py-2.5 font-mono text-xs">{a.maSV}</td>
             <td className="px-3 py-2.5 font-medium">{a.hoTen??"—"}</td>
             <td className="px-3 py-2.5 text-gray-500">{a.maLop??"—"}</td>
@@ -279,8 +281,9 @@ export function TrainingTuitionManagement() {
             <td className="px-3 py-2.5 max-w-[150px]">{a.giayTo?<>{a.giayTo.includes('.')?<button onClick={()=>viewFile(a.giayTo!)} className="text-violet-600 underline text-xs">📎 Xem</button>:<span className="text-xs text-gray-500 truncate">{a.giayTo}</span>}</>:"—"}</td>
             <td className="px-3 py-2.5 whitespace-nowrap text-xs">{a.ngayNop?new Date(a.ngayNop).toLocaleDateString("vi-VN"):"—"}</td>
             <td className="px-3 py-2.5"><div className="flex gap-2">
-              <button onClick={()=>handleApproveSub(a.id)} className="px-3 py-1 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg text-xs font-medium">Duyệt</button>
-              <button onClick={()=>handleRejectSub(a.id)} className="px-3 py-1 bg-red-500 hover:bg-red-600 text-white rounded-lg text-xs font-medium">Từ chối</button>
+              <button onClick={(e)=>{e.stopPropagation();setDetailApp(a);}} className="px-3 py-1 bg-blue-500 hover:bg-blue-600 text-white rounded-lg text-xs font-medium">Xem</button>
+              <button onClick={(e)=>{e.stopPropagation();handleApproveSub(a.id);}} className="px-3 py-1 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg text-xs font-medium">Duyệt</button>
+              <button onClick={(e)=>{e.stopPropagation();handleRejectSub(a.id);}} className="px-3 py-1 bg-red-500 hover:bg-red-600 text-white rounded-lg text-xs font-medium">Từ chối</button>
             </div></td>
           </tr>))}
         </tbody></table></>}
@@ -290,7 +293,7 @@ export function TrainingTuitionManagement() {
         <div className="px-4 py-2 bg-gray-50 border-b"><span className="text-sm font-medium text-gray-600">📋 Lịch sử đã xử lý ({history.length})</span></div>
         <table className="w-full text-sm"><thead className="bg-gray-50"><tr>{["Mã SV","Họ tên","Lớp","Diện","Học kỳ","Giấy tờ","Ngày nộp","Trạng thái","Ngày duyệt","Người duyệt","Ghi chú"].map(h=><th key={h} className="px-3 py-2.5 text-left text-xs font-medium text-gray-500 uppercase whitespace-nowrap">{h}</th>)}</tr></thead>
         <tbody className="divide-y divide-gray-100">
-          {history.map(a=>(<tr key={a.id} className={a.trangThai==="approved"?"bg-emerald-50":"bg-red-50"}>
+          {history.map(a=>(<tr key={a.id} onClick={()=>setDetailApp(a)} className={`cursor-pointer hover:brightness-95 ${a.trangThai==="approved"?"bg-emerald-50":"bg-red-50"}`}>
             <td className="px-3 py-2.5 font-mono text-xs">{a.maSV}</td>
             <td className="px-3 py-2.5 font-medium">{a.hoTen??"—"}</td>
             <td className="px-3 py-2.5 text-gray-500">{a.maLop??"—"}</td>
@@ -307,6 +310,27 @@ export function TrainingTuitionManagement() {
         </>);})()}
       </>}
     </div>
+
+    {/* ── Detail Modal ── */}
+    {detailApp&&<div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" onClick={()=>setDetailApp(null)}><div className="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto" onClick={e=>e.stopPropagation()}>
+      <div className="flex justify-between items-center p-5 border-b sticky top-0 bg-white rounded-t-2xl"><h3 className="font-semibold text-lg">📋 Chi tiết đơn miễn giảm</h3><button onClick={()=>setDetailApp(null)} className="hover:bg-gray-100 p-1 rounded"><X className="w-5 h-5 text-gray-400"/></button></div>
+      <div className="p-5 space-y-4">
+        <div className="grid grid-cols-2 gap-4">
+          <div><label className="text-xs text-gray-500 uppercase">Mã SV</label><p className="font-mono font-medium">{detailApp.maSV}</p></div>
+          <div><label className="text-xs text-gray-500 uppercase">Họ tên</label><p className="font-medium">{detailApp.hoTen||"—"}</p></div>
+          <div><label className="text-xs text-gray-500 uppercase">Lớp</label><p>{detailApp.maLop||"—"}</p></div>
+          <div><label className="text-xs text-gray-500 uppercase">Học kỳ</label><p>{detailApp.maHK||"Tất cả"}</p></div>
+          <div><label className="text-xs text-gray-500 uppercase">Diện chính sách</label><p><span className="px-2 py-0.5 bg-violet-100 text-violet-700 rounded-full text-xs font-medium">{csLabel(detailApp.dienChinhSach)}</span></p></div>
+          <div><label className="text-xs text-gray-500 uppercase">Ngày nộp</label><p>{detailApp.ngayNop?new Date(detailApp.ngayNop).toLocaleDateString("vi-VN"):"—"}</p></div>
+          <div><label className="text-xs text-gray-500 uppercase">Trạng thái</label><p><span className={`px-2 py-0.5 rounded-full text-xs font-medium ${detailApp.trangThai==="approved"?"bg-emerald-100 text-emerald-700":detailApp.trangThai==="rejected"?"bg-red-100 text-red-700":"bg-amber-100 text-amber-700"}`}>{detailApp.trangThai==="approved"?"Đã duyệt":detailApp.trangThai==="rejected"?"Từ chối":"Chờ duyệt"}</span></p></div>
+          <div><label className="text-xs text-gray-500 uppercase">Ngày duyệt</label><p>{detailApp.ngayDuyet?new Date(detailApp.ngayDuyet).toLocaleDateString("vi-VN"):"—"}</p></div>
+          <div className="col-span-2"><label className="text-xs text-gray-500 uppercase">Người duyệt</label><p>{detailApp.nguoiDuyet||"—"}</p></div>
+        </div>
+        <div className="border-t pt-3"><label className="text-xs text-gray-500 uppercase">Giấy tờ đính kèm</label><p className="mt-1">{detailApp.giayTo?detailApp.giayTo.includes('.')?<button onClick={()=>viewFile(detailApp.giayTo!)} className="text-violet-600 underline font-medium">📎 {detailApp.giayTo}</button>:<span className="text-sm">{detailApp.giayTo}</span>:"—"}</p></div>
+        <div className="border-t pt-3"><label className="text-xs text-gray-500 uppercase">Ghi chú</label><p className="mt-1 text-sm bg-gray-50 rounded-lg p-3 whitespace-pre-wrap">{detailApp.ghiChu||"Không có ghi chú"}</p></div>
+      </div>
+      <div className="flex p-5 border-t"><button onClick={()=>setDetailApp(null)} className="w-full border border-gray-300 hover:bg-gray-50 py-2.5 rounded-lg text-sm font-medium">Đóng</button></div>
+    </div></div>}
 
     {editItem&&<div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"><div className="bg-white rounded-2xl shadow-xl w-full max-w-md">
       <div className="flex justify-between p-5 border-b"><h3 className="font-semibold">Chỉnh sửa — {editItem.maSV}</h3><button onClick={()=>setEditItem(null)}><X className="w-5 h-5 text-gray-400"/></button></div>
