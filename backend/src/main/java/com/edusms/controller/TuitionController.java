@@ -3,6 +3,8 @@ package com.edusms.controller;
 import com.edusms.dto.ApiResponse;
 import com.edusms.entity.*;
 import com.edusms.repository.*;
+import com.edusms.service.TuitionService;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,20 +16,16 @@ import java.util.*;
 @RestController @RequestMapping("/api/tuition")
 public class TuitionController {
     private final TuitionRepository tuitionRepo;
-    private final RegistrationRepository regRepo;
-    private final ClassSectionRepository classSectionRepo;
-    private final CourseRepository courseRepo;
     private final StudentRepository studentRepo;
-    private final TuitionConfigRepository configRepo;
-    private final SubsidyPolicyRepository policyRepo;
     private final UserRepository userRepo;
+    private final TuitionService tuitionService;
 
-    public TuitionController(TuitionRepository t, RegistrationRepository r,
-                             ClassSectionRepository cs, CourseRepository cr,
-                             StudentRepository sr, TuitionConfigRepository cfg,
-                             SubsidyPolicyRepository pol, UserRepository ur) {
-        tuitionRepo = t; regRepo = r; classSectionRepo = cs; courseRepo = cr;
-        studentRepo = sr; configRepo = cfg; policyRepo = pol; userRepo = ur;
+    public TuitionController(TuitionRepository t, StudentRepository sr,
+                             UserRepository ur, TuitionService tuitionService) {
+        tuitionRepo = t;
+        studentRepo = sr;
+        userRepo = ur;
+        this.tuitionService = tuitionService;
     }
 
     @GetMapping("/my")
@@ -50,6 +48,7 @@ public class TuitionController {
     }
 
     @GetMapping("/semester/{maHK}")
+    @PreAuthorize("hasAnyRole('TRAINING', 'ADMIN')")
     public ResponseEntity<?> getBySemester(@PathVariable String maHK) {
         List<Tuition> list = tuitionRepo.findByMaHK(maHK);
         List<Map<String, Object>> result = new ArrayList<>();
@@ -65,112 +64,18 @@ public class TuitionController {
     }
 
     @PostMapping("/generate/{maHK}")
+    @PreAuthorize("hasAnyRole('TRAINING', 'ADMIN')")
     @Transactional
     public ResponseEntity<?> generateForSemester(@PathVariable String maHK) {
-        List<ClassSection> sections = classSectionRepo.findByMaHK(maHK);
-        Map<String, Set<String>> svClasses = new LinkedHashMap<>();
-        for (ClassSection sec : sections) {
-            List<Registration> regs = regRepo.findByMaLHP(sec.getMaLHP());
-            for (Registration r : regs) {
-                svClasses.computeIfAbsent(r.getMaSV(), k -> new LinkedHashSet<>())
-                        .add(r.getMaLHP());
-            }
-        }
-        if (svClasses.isEmpty())
-            return ResponseEntity.ok(ApiResponse.ok(Collections.emptyList()));
+        return synchronizeForSemester(maHK);
+    }
 
-        // Load all tuition configs for this semester once (cache)
-        List<TuitionConfig> allConfigs = configRepo.findByMaHK(maHK);
-        Map<Long, Integer> configMap = new LinkedHashMap<>();
-        for (TuitionConfig c : allConfigs)
-            configMap.put(c.getFacultyId(), c.getDonGiaMotTC());
-        System.out.println("=== Generate tuition for maHK=" + maHK + ", configs found=" + allConfigs.size());
-        for (TuitionConfig c : allConfigs)
-            System.out.println("  Config: facultyId=" + c.getFacultyId() + " price=" + c.getDonGiaMotTC());
-
-        Map<String, Integer> policyMap = new LinkedHashMap<>();
-        for (SubsidyPolicy p : policyRepo.findByActiveTrue())
-            policyMap.put(p.getDienChinhSach(), p.getMucGiam());
-
-        List<Tuition> result = new ArrayList<>();
-        LocalDate today = LocalDate.now();
-        LocalDate hanDong = today.plusMonths(3);
-
-        for (Map.Entry<String, Set<String>> e : svClasses.entrySet()) {
-            String maSV = e.getKey();
-            Set<String> maLHPs = e.getValue();
-
-            int totalTC = 0;
-            int donGiaTC = 0;
-
-            // Bước 1: tìm giá theo khoa của môn học
-            for (String maLHP : maLHPs) {
-                Optional<ClassSection> secOpt = classSectionRepo.findById(maLHP);
-                if (secOpt.isEmpty()) continue;
-                ClassSection sec = secOpt.get();
-                if (sec.getMaMH() != null) {
-                    Optional<Course> courseOpt = courseRepo.findById(sec.getMaMH());
-                    if (courseOpt.isPresent()) {
-                        Course course = courseOpt.get();
-                        totalTC += (course.getSoTinChi() != null ? course.getSoTinChi() : 0);
-                        if (donGiaTC == 0 && course.getFacultyId() != null) {
-                            Integer price = configMap.get(course.getFacultyId());
-                            if (price != null) donGiaTC = price;
-                        }
-                    }
-                }
-            }
-
-            // Bước 2: tìm giá theo khoa của sinh viên
-            if (donGiaTC == 0) {
-                Optional<Student> svOpt = studentRepo.findById(maSV);
-                if (svOpt.isPresent() && svOpt.get().getFaculty() != null
-                        && svOpt.get().getFaculty().getId() != null) {
-                    Integer price = configMap.get(svOpt.get().getFaculty().getId());
-                    if (price != null) donGiaTC = price;
-                }
-            }
-
-            // Bước 3: dùng config đầu tiên của học kỳ (nếu có)
-            if (donGiaTC == 0 && !configMap.isEmpty()) {
-                donGiaTC = configMap.values().iterator().next();
-            }
-
-            // Bước 4: mặc định cuối cùng
-            if (donGiaTC == 0) donGiaTC = 500000;
-            System.out.println("  SV=" + maSV + " totalTC=" + totalTC + " donGiaTC=" + donGiaTC);
-
-            BigDecimal tongHocPhi = BigDecimal.valueOf(totalTC).multiply(BigDecimal.valueOf(donGiaTC));
-            BigDecimal giamTru = BigDecimal.ZERO;
-
-            BigDecimal soTienPhaiDong = tongHocPhi.subtract(giamTru);
-
-            Tuition t = tuitionRepo.findByMaSVAndMaHK(maSV, maHK).orElse(new Tuition());
-            t.setMaSV(maSV);
-            t.setMaHK(maHK);
-            t.setSoTinChi(totalTC);
-            t.setHocPhiMotTC(BigDecimal.valueOf(donGiaTC));
-            t.setTongHocPhi(tongHocPhi);
-            t.setGiamTru(giamTru);
-            t.setSoTienPhaiDong(soTienPhaiDong);
-            if (t.getSoTienDaDong() == null) t.setSoTienDaDong(BigDecimal.ZERO);
-            t.setHanDong(hanDong);
-
-            BigDecimal daDong = t.getSoTienDaDong();
-            if (daDong.compareTo(soTienPhaiDong) >= 0) {
-                t.setTrangThai("paid");
-            } else if (daDong.compareTo(BigDecimal.ZERO) > 0) {
-                t.setTrangThai("partial");
-            } else {
-                t.setTrangThai("unpaid");
-            }
-            t.setThoiGianCapNhat(LocalDateTime.now());
-
-            result.add(tuitionRepo.save(t));
-        }
-
+    @PostMapping("/synchronize/{maHK}")
+    @PreAuthorize("hasAnyRole('TRAINING', 'ADMIN')")
+    @Transactional
+    public ResponseEntity<?> synchronizeForSemester(@PathVariable String maHK) {
         List<Map<String, Object>> mapped = new ArrayList<>();
-        for (Tuition t : result) {
+        for (Tuition t : tuitionService.synchronizeSemester(maHK)) {
             Map<String, Object> m = buildTuitionMap(t);
             studentRepo.findById(t.getMaSV()).ifPresent(s -> {
                 m.put("hoTen", s.getHoTen());
@@ -182,12 +87,18 @@ public class TuitionController {
     }
 
     @PostMapping("/pay")
+    @PreAuthorize("hasAnyRole('TRAINING', 'ADMIN')")
     @Transactional
     public ResponseEntity<?> pay(@RequestBody Map<String, Object> body) {
         String username = (String) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
         var userOpt = userRepo.findByUsername(username);
         if (userOpt.isEmpty()) return ResponseEntity.status(404).body(ApiResponse.error("Không tìm thấy người dùng"));
-        String maSV = userOpt.get().getRefId();
+        String maSV;
+        Object requestedStudentId = body.get("maSV");
+        maSV = requestedStudentId == null ? null : requestedStudentId.toString();
+        if (maSV == null || maSV.isBlank()) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Thiếu mã sinh viên cần ghi nhận thanh toán"));
+        }
 
         String maHK = (String) body.get("maHK");
         if (maHK == null || maHK.isBlank()) {
@@ -204,9 +115,17 @@ public class TuitionController {
         if (soTien.compareTo(BigDecimal.ZERO) <= 0) {
             return ResponseEntity.badRequest().body(ApiResponse.error("Số tiền thanh toán phải lớn hơn 0"));
         }
+        if (soTien.stripTrailingZeros().scale() > 0) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Số tiền phải là số nguyên đồng"));
+        }
 
         String phuongThuc = (String) body.get("phuongThuc");
-        if (phuongThuc == null) phuongThuc = "vnpay";
+        if (phuongThuc == null || phuongThuc.isBlank()) {
+            phuongThuc = "manual";
+        }
+        if (!Set.of("bank", "manual").contains(phuongThuc.toLowerCase(Locale.ROOT))) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Phương thức thanh toán không hợp lệ"));
+        }
 
         var tOpt = tuitionRepo.findByMaSVAndMaHK(maSV, maHK);
         if (tOpt.isEmpty()) {
@@ -239,8 +158,7 @@ public class TuitionController {
 
         t.setThoiGianCapNhat(LocalDateTime.now());
         
-        String ptText = "vnpay".equalsIgnoreCase(phuongThuc) ? "VNPay" : 
-                       "momo".equalsIgnoreCase(phuongThuc) ? "MoMo" : "Chuyển khoản";
+        String ptText = "manual".equalsIgnoreCase(phuongThuc) ? "Thu trực tiếp" : "Chuyển khoản";
         
         String formattedTime = LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy"));
         String newGhiChu = "Đã đóng " + String.format("%,d", soTien.longValue()) + " đ qua " + ptText + " lúc " + formattedTime;
@@ -294,6 +212,7 @@ public class TuitionController {
         m.put("giamTru", t.getGiamTru());
         m.put("soTienPhaiDong", t.getSoTienPhaiDong());
         m.put("soTienDaDong", t.getSoTienDaDong());
+        m.put("soDu", t.getSoDu());
         m.put("trangThai", t.getTrangThai());
         m.put("hanDong", t.getHanDong());
         m.put("thoiGianCapNhat", t.getThoiGianCapNhat() != null

@@ -5,17 +5,22 @@ import com.edusms.entity.TuitionConfig;
 import com.edusms.entity.Faculty;
 import com.edusms.repository.*;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
+import com.edusms.service.TuitionService;
 import java.util.*;
 
 @RestController @RequestMapping("/api/tuition-config")
 public class TuitionConfigController {
     private final TuitionConfigRepository configRepo;
     private final FacultyRepository facultyRepo;
+    private final TuitionService tuitionService;
 
-    public TuitionConfigController(TuitionConfigRepository configRepo, FacultyRepository facultyRepo) {
+    public TuitionConfigController(TuitionConfigRepository configRepo, FacultyRepository facultyRepo,
+                                   TuitionService tuitionService) {
         this.configRepo = configRepo;
         this.facultyRepo = facultyRepo;
+        this.tuitionService = tuitionService;
     }
 
     @GetMapping("/semester/{maHK}")
@@ -44,30 +49,44 @@ public class TuitionConfigController {
     }
 
     @PostMapping
+    @Transactional
     public ResponseEntity<?> create(@RequestBody TuitionConfig config) {
         var existing = configRepo.findByFacultyIdAndMaHK(config.getFacultyId(), config.getMaHK());
         if (existing.isPresent()) {
             existing.get().setDonGiaMotTC(config.getDonGiaMotTC());
-            return ResponseEntity.ok(ApiResponse.ok("Đã cập nhật", configRepo.save(existing.get())));
+            TuitionConfig saved = configRepo.save(existing.get());
+            configRepo.flush();
+            tuitionService.synchronizeSemester(saved.getMaHK());
+            return ResponseEntity.ok(ApiResponse.ok("Đã cập nhật", saved));
         }
         TuitionConfig saved = configRepo.save(config);
+        configRepo.flush();
+        tuitionService.synchronizeSemester(saved.getMaHK());
         return ResponseEntity.ok(ApiResponse.ok("Đã thêm", saved));
     }
 
     @PutMapping("/{id}")
+    @Transactional
     public ResponseEntity<?> update(@PathVariable Long id, @RequestBody TuitionConfig data) {
         return configRepo.findById(id).map(existing -> {
             existing.setDonGiaMotTC(data.getDonGiaMotTC());
             TuitionConfig saved = configRepo.save(existing);
+            configRepo.flush();
+            tuitionService.synchronizeSemester(saved.getMaHK());
             return ResponseEntity.ok(ApiResponse.ok(saved));
         }).orElse(ResponseEntity.status(404).body(ApiResponse.error("Không tìm thấy cấu hình")));
     }
 
     @DeleteMapping("/{id}")
+    @Transactional
     public ResponseEntity<?> delete(@PathVariable Long id) {
-        if (!configRepo.existsById(id))
+        var existing = configRepo.findById(id);
+        if (existing.isEmpty())
             return ResponseEntity.status(404).body(ApiResponse.error("Không tìm thấy cấu hình"));
+        String maHK = existing.get().getMaHK();
         configRepo.deleteById(id);
+        configRepo.flush();
+        tuitionService.synchronizeSemester(maHK);
         return ResponseEntity.ok(ApiResponse.ok("Đã xóa"));
     }
 }

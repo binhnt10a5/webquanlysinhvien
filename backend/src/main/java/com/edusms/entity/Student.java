@@ -16,6 +16,7 @@ public class Student {
     @Column(length = 15, columnDefinition = "NVARCHAR(15)")  private String sdt;
     @Column(length = 20, columnDefinition = "NVARCHAR(20)")  private String maLop;
     @Column(length = 200, columnDefinition = "NVARCHAR(200)") private String nganh;
+    @Column(name = "major_id") private Long majorId;
     private Integer khoaHoc;
     @Column(length = 15, columnDefinition = "NVARCHAR(15)")  private String cccd;
     private Double diemTBTichLuy;

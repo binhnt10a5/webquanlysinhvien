@@ -1,0 +1,9 @@
+TAI LIEU HOC PHAN - IT203
+Co so du lieu
+
+Chu de tham khao:
+- Mo hinh thuc the lien ket va chuyen sang mo hinh quan he.
+- Khoa, rang buoc toan ven va chuan hoa bang.
+- Truy van SQL, ket noi bang va tong hop du lieu.
+
+Tai lieu tham khao cua hoc phan.

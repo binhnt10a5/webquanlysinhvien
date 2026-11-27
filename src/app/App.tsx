@@ -1,9 +1,9 @@
 import { useState, useEffect, Component } from "react";
 import type { ReactNode } from "react";
-import { Toaster } from "sonner";
+import { Toaster, toast } from "sonner";
 import { Login } from "./Login";
 import { Layout } from "./Layout";
-import { loadAuth, clearAuth, type AppUser, type AppRole } from "./services/api";
+import { loadAuth, clearAuth, tuitionAPI, type AppUser, type AppRole } from "./services/api";
 
 // ─── Error boundary ────────────────────────────────────────────────────────────
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
@@ -74,6 +74,9 @@ import { AIAssistant } from "./AIAssistant";
 import { AuditLogPage } from "./AuditLogPage";
 
 export type { AppUser };
+
+const PAYMENT_STATUS_ATTEMPTS = 15;
+const PAYMENT_STATUS_INTERVAL_MS = 2000;
 
 function renderPage(role: AppRole, view: string, user: AppUser) {
   if (role === "student") {
@@ -155,6 +158,65 @@ export default function App() {
   useEffect(() => {
     const stored = loadAuth();
     if (stored) setUser(stored);
+  }, []);
+
+  useEffect(() => {
+    if (!user || user.role !== "student") return;
+    const params = new URLSearchParams(window.location.search);
+    const orderId = params.get("vnpayOrderId");
+    const paymentError = params.get("vnpayError");
+    if (paymentError) {
+      setView("tuition");
+      window.history.replaceState(null, "", window.location.pathname);
+      toast.error("Không xác thực được kết quả trả về từ VNPay. Vui lòng kiểm tra trạng thái giao dịch.");
+      return;
+    }
+    if (!orderId) return;
+
+    setView("tuition");
+    window.history.replaceState(null, "", window.location.pathname);
+    let cancelled = false;
+    void (async () => {
+      try {
+        let payment = await tuitionAPI.getVnpayPaymentStatus(orderId);
+        for (let attempt = 1; payment.status === "PENDING" && attempt < PAYMENT_STATUS_ATTEMPTS; attempt++) {
+          await new Promise(resolve => window.setTimeout(resolve, PAYMENT_STATUS_INTERVAL_MS));
+          if (cancelled) return;
+          payment = await tuitionAPI.getVnpayPaymentStatus(orderId);
+        }
+        if (cancelled) return;
+
+        if (payment.status === "PAID") {
+          toast.success(payment.purpose === "WALLET_TOPUP"
+            ? "VNPay xác nhận nạp tiền vào ví thành công."
+            : "VNPay xác nhận thanh toán thành công.");
+        } else if (payment.status === "FAILED" || payment.status === "EXPIRED") {
+          toast.error(payment.purpose === "WALLET_TOPUP"
+            ? "Nạp tiền VNPay chưa thành công. Số dư ví chưa được cập nhật."
+            : "Giao dịch VNPay chưa thành công. Học phí chưa được cập nhật.");
+        } else {
+          toast.info(payment.purpose === "WALLET_TOPUP"
+            ? "Giao dịch vẫn đang chờ VNPay xác nhận. Bạn có thể làm mới số dư sau ít phút."
+            : "Giao dịch vẫn đang chờ VNPay xác nhận. Học phí chưa được cập nhật.");
+        }
+        window.dispatchEvent(new Event("wallet-updated"));
+      } catch (error) {
+        if (!cancelled) {
+          toast.error(error instanceof Error ? error.message : "Không thể kiểm tra trạng thái thanh toán");
+        }
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [user]);
+
+  useEffect(() => {
+    const handleSessionExpired = () => {
+      setUser(null);
+      setView("dashboard");
+      toast.error("Phiên đăng nhập hết hạn. Vui lòng đăng nhập lại.");
+    };
+    window.addEventListener("auth:expired", handleSessionExpired);
+    return () => window.removeEventListener("auth:expired", handleSessionExpired);
   }, []);
 
   const handleLogin = (u: AppUser) => { setUser(u); setView("dashboard"); };

@@ -1,0 +1,9 @@
+TAI LIEU HOC PHAN - IT102
+Lap trinh co ban
+
+Chu de tham khao:
+- Bien, kieu du lieu, bieu thuc va cau lenh dieu khien.
+- Ham, mang va tach chuong trinh thanh cac phan nho.
+- Kiem thu cac truong hop co ban va doc loi khi chay chuong trinh.
+
+Tai lieu tham khao cua hoc phan.

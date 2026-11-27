@@ -5,6 +5,11 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 @Configuration
 public class DataInitializer {
@@ -28,9 +33,13 @@ public class DataInitializer {
             if (!userRepo.existsByUsername("ADMIN001"))
                 userRepo.save(User.builder().username("ADMIN001").password(pw).role(User.Role.ADMIN).refId("ADMIN001").firstLogin(false).build());
             List<Semester> allSems = semesterRepo.findAll();
-            if (!allSems.isEmpty()) { allSems.sort((a,b)->Long.compare(b.getId()!=null?b.getId():0,a.getId()!=null?a.getId():0)); Semester latest=allSems.get(0); if(!Boolean.TRUE.equals(latest.getCurrent())){semesterRepo.findAllByCurrentTrue().forEach(s->{s.setCurrent(false);semesterRepo.save(s);});latest.setCurrent(true);semesterRepo.save(latest);} }
+            ensureCurrentSemester(allSems, semesterRepo);
             if (roomRepo.count()==0) { roomRepo.save(Room.builder().maPhong("A101").tenPhong("A101").loaiPhong("lecture").sucChua(40).toa("A").tang("1").trangThai(true).build()); roomRepo.save(Room.builder().maPhong("A102").tenPhong("A102").loaiPhong("lecture").sucChua(35).toa("A").tang("1").trangThai(true).build()); roomRepo.save(Room.builder().maPhong("A103").tenPhong("A103").loaiPhong("lecture").sucChua(40).toa("A").tang("1").trangThai(true).build()); roomRepo.save(Room.builder().maPhong("A201").tenPhong("A201").loaiPhong("lecture").sucChua(40).toa("A").tang("2").trangThai(true).build()); roomRepo.save(Room.builder().maPhong("A202").tenPhong("A202").loaiPhong("lecture").sucChua(35).toa("A").tang("2").trangThai(true).build()); roomRepo.save(Room.builder().maPhong("A301").tenPhong("A301").loaiPhong("lecture").sucChua(40).toa("A").tang("3").trangThai(true).build()); roomRepo.save(Room.builder().maPhong("B101").tenPhong("B101").loaiPhong("lecture").sucChua(45).toa("B").tang("1").trangThai(true).build()); roomRepo.save(Room.builder().maPhong("B102").tenPhong("B102").loaiPhong("lecture").sucChua(45).toa("B").tang("1").trangThai(true).build()); roomRepo.save(Room.builder().maPhong("B201").tenPhong("B201").loaiPhong("lecture").sucChua(40).toa("B").tang("2").trangThai(true).build()); roomRepo.save(Room.builder().maPhong("C101").tenPhong("C101").loaiPhong("lecture").sucChua(50).toa("C").tang("1").trangThai(true).build()); roomRepo.save(Room.builder().maPhong("C102").tenPhong("C102").loaiPhong("lecture").sucChua(50).toa("C").tang("1").trangThai(true).build()); roomRepo.save(Room.builder().maPhong("C301").tenPhong("C301").loaiPhong("lecture").sucChua(50).toa("C").tang("3").trangThai(true).build()); roomRepo.save(Room.builder().maPhong("LAB-01").tenPhong("LAB-01").loaiPhong("lab").sucChua(30).toa("A").tang("1").trangThai(true).build()); roomRepo.save(Room.builder().maPhong("LAB-02").tenPhong("LAB-02").loaiPhong("lab").sucChua(30).toa("A").tang("2").trangThai(true).build()); roomRepo.save(Room.builder().maPhong("LAB-03").tenPhong("LAB-03").loaiPhong("lab").sucChua(30).toa("B").tang("1").trangThai(true).build()); roomRepo.save(Room.builder().maPhong("HT-LON").tenPhong("HT-LON").loaiPhong("seminar").sucChua(120).toa("HT").tang("1").trangThai(true).build()); }
-            if (userRepo.count() > 3) return;
+            ensureDemoRegistrationData(semesterRepo, classSectionRepo, courseRepo, teacherRepo);
+            if (userRepo.count() > 3) {
+                ensureDemoTuitionData(userRepo, studentRepo, semesterRepo, tuitionRepo);
+                return;
+            }
             // Academic Years
             academicYearRepo.save(com.edusms.entity.AcademicYear.builder().code("2024-2025").name("Năm học 2024-2025").startDate(java.time.LocalDate.of(2024,9,1)).endDate(java.time.LocalDate.of(2025,8,31)).active(false).status("closed").build());
             academicYearRepo.save(com.edusms.entity.AcademicYear.builder().code("2025-2026").name("Năm học 2025-2026").startDate(java.time.LocalDate.of(2025,9,1)).endDate(java.time.LocalDate.of(2026,8,31)).active(true).status("active").build());
@@ -112,10 +121,130 @@ public class DataInitializer {
             // Tuition records
             tuitionRepo.save(com.edusms.entity.Tuition.builder().maSV("SV001").maHK("HK1-2425").soTinChi(9).hocPhiMotTC(new java.math.BigDecimal("800000")).tongHocPhi(new java.math.BigDecimal("7200000")).giamTru(java.math.BigDecimal.ZERO).soTienPhaiDong(new java.math.BigDecimal("7200000")).soTienDaDong(new java.math.BigDecimal("7200000")).trangThai("paid").hanDong(java.time.LocalDate.of(2024,9,30)).thoiGianCapNhat(java.time.LocalDateTime.now()).build());
             tuitionRepo.save(com.edusms.entity.Tuition.builder().maSV("SV001").maHK("HK2-2425").soTinChi(12).hocPhiMotTC(new java.math.BigDecimal("800000")).tongHocPhi(new java.math.BigDecimal("9600000")).giamTru(new java.math.BigDecimal("960000")).soTienPhaiDong(new java.math.BigDecimal("8640000")).soTienDaDong(new java.math.BigDecimal("5000000")).trangThai("partial").hanDong(java.time.LocalDate.of(2025,3,15)).thoiGianCapNhat(java.time.LocalDateTime.now()).ghiChu("Đã đóng một phần").build());
+            ensureDemoTuitionData(userRepo, studentRepo, semesterRepo, tuitionRepo);
             // Notifications
             notifRepo.save(Notification.builder().title("Thông báo đăng ký học phần").content("Hệ thống đăng ký học phần học kỳ 1 năm 2024-2025 sẽ mở từ ngày 01/08/2024 đến 31/08/2024. Sinh viên vui lòng đăng ký đúng hạn.").type("info").category("academic").read(false).createdAt("2024-07-25").build());
             notifRepo.save(Notification.builder().title("Lịch thi học kỳ 1").content("Lịch thi học kỳ 1 năm học 2024-2025 đã được cập nhật. Sinh viên xem lịch thi chi tiết trong mục lịch thi.").type("warning").category("exam").read(false).createdAt("2024-12-20").build());
             notifRepo.save(Notification.builder().title("Thông báo học phí").content("Hạn nộp học phí học kỳ 1 là ngày 30/09/2024. Sinh viên chưa nộp vui lòng hoàn thành trước hạn để tránh bị khóa tài khoản.").type("warning").category("finance").read(false).createdAt("2024-09-15").build());
         };
+    }
+
+    static void ensureCurrentSemester(List<Semester> semesters, SemesterRepository semesterRepo) {
+        if (semesters.isEmpty() || !semesterRepo.findAllByCurrentTrue().isEmpty()) return;
+        Semester latest = semesters.stream()
+                .max((a, b) -> Long.compare(a.getId() != null ? a.getId() : 0,
+                        b.getId() != null ? b.getId() : 0))
+                .orElseThrow();
+        latest.setCurrent(true);
+        semesterRepo.save(latest);
+    }
+
+    static void ensureDemoTuitionData(UserRepository userRepo, StudentRepository studentRepo,
+                                      SemesterRepository semesterRepo, TuitionRepository tuitionRepo) {
+        String semesterCode = "HK1-2425";
+        if (!semesterRepo.existsByCode(semesterCode)) return;
+        saveDemoTuition(userRepo, studentRepo, tuitionRepo, "SV001", semesterCode,
+                9, "7200000", "5200000", "partial");
+        saveDemoTuition(userRepo, studentRepo, tuitionRepo, "SV002", semesterCode,
+                6, "4800000", "0", "unpaid");
+        saveDemoTuition(userRepo, studentRepo, tuitionRepo, "SV003", semesterCode,
+                3, "2400000", "1200000", "partial");
+    }
+
+    static void ensureDemoRegistrationData(SemesterRepository semesterRepo,
+                                           ClassSectionRepository classSectionRepo,
+                                           CourseRepository courseRepo,
+                                           TeacherRepository teacherRepo) {
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+        LocalDate registrationEnd = today.plusDays(30);
+        LocalDate semesterStart = today.plusDays(40);
+        int academicStartYear = semesterStart.getMonthValue() >= 8
+                ? semesterStart.getYear() : semesterStart.getYear() - 1;
+        String academicYear = academicStartYear + "-" + (academicStartYear + 1);
+        Semester semester = semesterRepo.findByCode("hk1").orElseGet(() -> Semester.builder()
+                .code("hk1")
+                .build());
+        if (!hasValidDemoSemesterDates(semester)) {
+            semester.setName("Học kỳ 1 năm học " + academicYear);
+            semester.setAcademicYear(academicYear);
+            semester.setStartDate(semesterStart.toString());
+            semester.setEndDate(semesterStart.plusMonths(5).toString());
+            semester.setRegistrationStart(today.toString());
+            semester.setRegistrationEnd(registrationEnd.toString());
+            semester.setKhoaHoc(2022);
+            semester.setStatus("active");
+            semester.setCurrent(true);
+            semester.setRegistrationLocked(false);
+            semesterRepo.save(semester);
+        }
+
+        String[][] sections = {
+                {"D22HK1CS001", "CS001", "GV_TRUONG", "Thứ 2", "1-3", "A101"},
+                {"D22HK1CS002", "CS002", "GV001", "Thứ 3", "1-3", "A102"},
+                {"D22HK1CS003", "CS003", "GV002", "Thứ 4", "1-3", "B201"},
+                {"D22HK1CS004", "CS004", "GV003", "Thứ 5", "1-3", "C301"}
+        };
+        for (String[] row : sections) {
+            if (classSectionRepo.existsById(row[0])
+                    || courseRepo.findById(row[1]).isEmpty()
+                    || !teacherRepo.existsById(row[2])) continue;
+            classSectionRepo.save(ClassSection.builder()
+                    .maLHP(row[0])
+                    .maMH(row[1])
+                    .maGV(row[2])
+                    .maHK(semester.getCode())
+                    .thu(row[3])
+                    .tietHoc(row[4])
+                    .phongHoc(row[5])
+                    .khoaHoc(2022)
+                    .siSoToiDa(40)
+                    .gradesLocked(false)
+                    .build());
+        }
+    }
+
+    private static boolean hasValidDemoSemesterDates(Semester semester) {
+        if (semester.getRegistrationStart() == null || semester.getRegistrationStart().isBlank()
+                || semester.getRegistrationEnd() == null || semester.getRegistrationEnd().isBlank()
+                || semester.getStartDate() == null || semester.getStartDate().isBlank()
+                || semester.getEndDate() == null || semester.getEndDate().isBlank()) return false;
+        try {
+            LocalDate registrationStart = LocalDate.parse(semester.getRegistrationStart());
+            LocalDate registrationEnd = LocalDate.parse(semester.getRegistrationEnd());
+            LocalDate semesterStart = LocalDate.parse(semester.getStartDate());
+            LocalDate semesterEnd = LocalDate.parse(semester.getEndDate());
+            return Integer.valueOf(2022).equals(semester.getKhoaHoc())
+                    && !registrationEnd.isBefore(registrationStart)
+                    && semesterStart.isAfter(registrationEnd)
+                    && semesterEnd.isAfter(semesterStart);
+        } catch (DateTimeParseException e) {
+            return false;
+        }
+    }
+
+    private static void saveDemoTuition(UserRepository userRepo, StudentRepository studentRepo,
+                                        TuitionRepository tuitionRepo, String maSV, String maHK,
+                                        int credits, String total, String paid, String status) {
+        boolean isDemoStudent = userRepo.findByUsername(maSV)
+                .filter(user -> user.getRole() == User.Role.STUDENT && maSV.equals(user.getRefId()))
+                .isPresent();
+        if (!isDemoStudent || !studentRepo.existsById(maSV)
+                || tuitionRepo.findByMaSVAndMaHK(maSV, maHK).isPresent()) return;
+
+        BigDecimal amountDue = new BigDecimal(total);
+        tuitionRepo.save(Tuition.builder()
+                .maSV(maSV)
+                .maHK(maHK)
+                .soTinChi(credits)
+                .hocPhiMotTC(new BigDecimal("800000"))
+                .tongHocPhi(amountDue)
+                .giamTru(BigDecimal.ZERO)
+                .soTienPhaiDong(amountDue)
+                .soTienDaDong(new BigDecimal(paid))
+                .trangThai(status)
+                .hanDong(LocalDate.now().plusMonths(1))
+                .thoiGianCapNhat(LocalDateTime.now())
+                .ghiChu("Dữ liệu học phí demo")
+                .build());
     }
 }

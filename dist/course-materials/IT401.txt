@@ -1,0 +1,9 @@
+TAI LIEU HOC PHAN - IT401
+Tri tue nhan tao
+
+Chu de tham khao:
+- Bai toan tim kiem va bieu dien tri thuc.
+- Tong quan hoc may, du lieu huan luyen va danh gia mo hinh.
+- Dao duc, tinh cong bang va gioi han cua he thong AI.
+
+Tai lieu tham khao cua hoc phan.

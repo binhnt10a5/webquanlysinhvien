@@ -1,0 +1,9 @@
+TAI LIEU HOC PHAN - IT201
+Cau truc du lieu va giai thuat
+
+Chu de tham khao:
+- Danh sach, ngan xep, hang doi va cay.
+- Sap xep, tim kiem va phan tich do phuc tap.
+- Chon cau truc du lieu phu hop voi yeu cau bai toan.
+
+Tai lieu tham khao cua hoc phan.

@@ -5,6 +5,8 @@ import com.edusms.repository.*;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.*;
 
 @RestController @RequestMapping("/api/semesters")
@@ -47,6 +49,8 @@ public class SemesterController {
 
     @PostMapping
     public ResponseEntity<?> create(@RequestBody Semester semester) {
+        String dateError = scheduleDateError(semester);
+        if (dateError != null) return ResponseEntity.badRequest().body(ApiResponse.error(dateError));
         if (semesterRepo.existsByCode(semester.getCode()))
             return ResponseEntity.status(409).body(ApiResponse.error("Mã học kỳ đã tồn tại"));
         if (Boolean.TRUE.equals(semester.getCurrent())) {
@@ -73,6 +77,8 @@ public class SemesterController {
             if (body.getRegistrationStart() != null) s.setRegistrationStart(body.getRegistrationStart());
             if (body.getRegistrationEnd() != null) s.setRegistrationEnd(body.getRegistrationEnd());
             if (body.getKhoaHoc() != null) s.setKhoaHoc(body.getKhoaHoc());
+            String dateError = scheduleDateError(s);
+            if (dateError != null) return ResponseEntity.badRequest().body(ApiResponse.error(dateError));
             if (Boolean.TRUE.equals(body.getCurrent())) {
                 if (s.getKhoaHoc() != null) {
                     semesterRepo.findByKhoaHocAndCurrentTrue(s.getKhoaHoc())
@@ -103,5 +109,24 @@ public class SemesterController {
         tuitionRepo.deleteAll(tuitionRepo.findByMaHK(semester.getCode()));
         semesterRepo.delete(semester);
         return ResponseEntity.ok(ApiResponse.ok("Đã xóa học kỳ thành công", null));
+    }
+
+    static String scheduleDateError(Semester semester) {
+        String registrationEnd = semester.getRegistrationEnd();
+        String startDate = semester.getStartDate();
+        if (registrationEnd == null || registrationEnd.isBlank()
+                || startDate == null || startDate.isBlank()) return null;
+        try {
+            LocalDate end = LocalDate.parse(registrationEnd);
+            LocalDate start = LocalDate.parse(startDate);
+            if (!start.isAfter(end)) return "Ngày bắt đầu học phải sau ngày kết thúc đăng ký.";
+            if (semester.getRegistrationStart() != null && !semester.getRegistrationStart().isBlank()
+                    && LocalDate.parse(semester.getRegistrationStart()).isAfter(end)) {
+                return "Ngày bắt đầu đăng ký không được sau ngày kết thúc đăng ký.";
+            }
+            return null;
+        } catch (DateTimeParseException e) {
+            return "Ngày học kỳ và thời hạn đăng ký phải có định dạng yyyy-MM-dd.";
+        }
     }
 }

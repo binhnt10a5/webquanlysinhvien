@@ -1,0 +1,9 @@
+TAI LIEU HOC PHAN - IT305
+An toan thong tin
+
+Chu de tham khao:
+- Cac muc tieu bao mat: bi mat, toan ven va san sang.
+- Quan ly mat khau, phan quyen va rui ro pho bien.
+- Nhan dien email lua dao va bao ve du lieu ca nhan.
+
+Tai lieu tham khao cua hoc phan.

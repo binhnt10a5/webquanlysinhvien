@@ -5,6 +5,9 @@ import com.edusms.repository.*;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -13,15 +16,16 @@ public class ScheduleController {
     private final ScheduleSessionRepository scheduleRepo;
     private final ExamScheduleRepository examRepo;
     private final SemesterRepository semesterRepo;
+    private final StudentRepository studentRepo;
     private final RegistrationRepository regRepo;
     private final ClassSectionRepository classSectionRepo;
     private final CourseRepository courseRepo;
     private final TeacherRepository teacherRepo;
 
     public ScheduleController(ScheduleSessionRepository s, ExamScheduleRepository e,
-                               SemesterRepository sem, RegistrationRepository r,
+                               SemesterRepository sem, StudentRepository students, RegistrationRepository r,
                                ClassSectionRepository cs, CourseRepository cr, TeacherRepository tr) {
-        scheduleRepo=s; examRepo=e; semesterRepo=sem; regRepo=r;
+        scheduleRepo=s; examRepo=e; semesterRepo=sem; studentRepo=students; regRepo=r;
         classSectionRepo=cs; courseRepo=cr; teacherRepo=tr;
     }
 
@@ -142,7 +146,7 @@ public class ScheduleController {
     // ─── Personal Schedule ────────────────────────────────────────────────────
 
     @GetMapping("/my-schedule")
-    public ResponseEntity<?> mySchedule() {
+    public ResponseEntity<?> mySchedule(@RequestParam(required=false) String semester) {
         var auth = SecurityContextHolder.getContext().getAuthentication();
         String refId = (String) auth.getDetails();
         if (refId == null) return ResponseEntity.status(400).body(ApiResponse.error("Không xác định người dùng"));
@@ -150,11 +154,26 @@ public class ScheduleController {
         boolean isStudent = auth.getAuthorities().stream()
             .anyMatch(a -> a.getAuthority().equals("ROLE_STUDENT"));
 
-        var cur = semesterRepo.findByCurrentTrue(); if(cur.isEmpty()){var all=semesterRepo.findAll();if(!all.isEmpty()){all.sort((a,b)->Long.compare(b.getId()!=null?b.getId():0,a.getId()!=null?a.getId():0));cur=java.util.Optional.of(all.get(0));}}
+        Optional<Semester> selectedSemester;
+        if (semester != null && !semester.isBlank()) {
+            selectedSemester = semesterRepo.findByCode(semester);
+            if (selectedSemester.isEmpty()) {
+                return ResponseEntity.status(404).body(ApiResponse.error("Không tìm thấy học kỳ"));
+            }
+        } else {
+            selectedSemester = findCurrentSemester(refId, isStudent);
+        }
+        String semesterCode = selectedSemester.map(Semester::getCode).orElse(null);
 
         List<ScheduleSession> result;
         if (isStudent) {
+            if (selectedSemester.isEmpty() || !isSchedulePublished(selectedSemester.get(),
+                    LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")))) {
+                return ResponseEntity.ok(ApiResponse.ok(Collections.emptyList()));
+            }
             Set<String> maLHPs = regRepo.findByMaSV(refId).stream()
+                .filter(reg -> classSectionRepo.findById(reg.getMaLHP())
+                        .map(section -> semesterCode.equals(section.getMaHK())).orElse(false))
                 .map(Registration::getMaLHP)
                 .collect(Collectors.toSet());
             if (maLHPs.isEmpty()) {
@@ -166,7 +185,7 @@ public class ScheduleController {
                         classSectionRepo.findById(maLHP).ifPresent(this::syncScheduleSession);
                     }
                 }
-                List<ScheduleSession> allSessions = cur
+                List<ScheduleSession> allSessions = selectedSemester
                     .map(s -> scheduleRepo.findBySemester(s.getCode()))
                     .orElse(scheduleRepo.findAll());
                 result = allSessions.stream()
@@ -175,7 +194,7 @@ public class ScheduleController {
             }
         } else {
             // Teacher / Head: filter by teacherId in current semester
-            List<ScheduleSession> bySemester = cur
+            List<ScheduleSession> bySemester = selectedSemester
                 .map(s -> scheduleRepo.findBySemester(s.getCode()))
                 .orElse(scheduleRepo.findAll());
             result = bySemester.stream()
@@ -195,7 +214,7 @@ public class ScheduleController {
         boolean isStudent = auth.getAuthorities().stream()
             .anyMatch(a -> a.getAuthority().equals("ROLE_STUDENT"));
 
-        var curExams= semesterRepo.findByCurrentTrue(); if(curExams.isEmpty()){var all=semesterRepo.findAll();if(!all.isEmpty()){all.sort((a,b)->Long.compare(b.getId()!=null?b.getId():0,a.getId()!=null?a.getId():0));curExams=java.util.Optional.of(all.get(0));}}
+        Optional<Semester> curExams = findCurrentSemester(refId, isStudent);
         List<ExamSchedule> allExams = curExams
             .map(s -> examRepo.findBySemester(s.getCode()))
             .orElse(examRepo.findAll());
@@ -212,6 +231,32 @@ public class ScheduleController {
             result = allExams;
         }
         return ResponseEntity.ok(ApiResponse.ok(result));
+    }
+
+    static boolean isSchedulePublished(Semester semester, LocalDate today) {
+        if (semester.getRegistrationEnd() == null || semester.getStartDate() == null) return false;
+        try {
+            LocalDate registrationEnd = LocalDate.parse(semester.getRegistrationEnd());
+            LocalDate startDate = LocalDate.parse(semester.getStartDate());
+            return today.isAfter(registrationEnd) && startDate.isAfter(registrationEnd);
+        } catch (DateTimeParseException e) {
+            return false;
+        }
+    }
+
+    private Optional<Semester> findCurrentSemester(String refId, boolean isStudent) {
+        if (isStudent) {
+            Optional<Student> student = studentRepo.findById(refId);
+            if (student.isPresent() && student.get().getKhoaHoc() != null) {
+                Optional<Semester> forCohort = semesterRepo.findByKhoaHocAndCurrentTrue(student.get().getKhoaHoc())
+                        .stream().findFirst();
+                if (forCohort.isPresent()) return forCohort;
+            }
+        }
+        Optional<Semester> current = semesterRepo.findByCurrentTrue();
+        if (current.isPresent()) return current;
+        return semesterRepo.findAll().stream()
+                .max(Comparator.comparingLong(s -> s.getId() == null ? 0 : s.getId()));
     }
 
     // ─── Auto-sync ClassSection → ScheduleSession ────────────────────────────

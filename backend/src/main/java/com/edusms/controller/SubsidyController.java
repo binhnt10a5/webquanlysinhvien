@@ -3,15 +3,16 @@ package com.edusms.controller;
 import com.edusms.dto.ApiResponse;
 import com.edusms.entity.*;
 import com.edusms.repository.*;
+import com.edusms.service.TuitionService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.*;
 import org.springframework.http.*;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import java.io.*;
-import java.math.BigDecimal;
 import java.nio.file.*;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -21,20 +22,22 @@ public class SubsidyController {
     private final SubsidyApplicationRepository appRepo;
     private final UserRepository userRepo;
     private final StudentRepository studentRepo;
-    private final TuitionRepository tuitionRepo;
     private final SubsidyPolicyRepository policyRepo;
+    private final TuitionService tuitionService;
 
     @Value("${app.upload.dir:uploads/subsidy}")
     private String uploadDir;
 
     public SubsidyController(SubsidyApplicationRepository a, UserRepository u,
-                             StudentRepository s, TuitionRepository t,
-                             SubsidyPolicyRepository p) {
-        appRepo = a; userRepo = u; studentRepo = s; tuitionRepo = t; policyRepo = p;
+                             StudentRepository s, SubsidyPolicyRepository p,
+                             TuitionService tuitionService) {
+        appRepo = a; userRepo = u; studentRepo = s; policyRepo = p;
+        this.tuitionService = tuitionService;
     }
 
     // ─── Sinh viên nộp đơn (có file) ────────────────────────────────────
     @PostMapping(value = "/apply", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasRole('STUDENT')")
     public ResponseEntity<?> apply(
             @RequestParam("dienChinhSach") String dienChinhSach,
             @RequestParam(value = "maHK", required = false) String maHK,
@@ -44,6 +47,10 @@ public class SubsidyController {
         var userOpt = userRepo.findByUsername(username);
         if (userOpt.isEmpty()) return ResponseEntity.status(404).body(ApiResponse.error("Không tìm thấy"));
         String maSV = userOpt.get().getRefId();
+        var policyOpt = policyRepo.findByDienChinhSach(dienChinhSach);
+        if (policyOpt.isEmpty() || !Boolean.TRUE.equals(policyOpt.get().getActive())) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Chính sách miễn giảm không tồn tại hoặc đã ngừng áp dụng"));
+        }
 
         SubsidyApplication app = new SubsidyApplication();
         app.setMaSV(maSV);
@@ -74,6 +81,7 @@ public class SubsidyController {
 
     // ─── Danh sách đơn của sinh viên ──────────────────────────────────────
     @GetMapping("/my")
+    @PreAuthorize("hasRole('STUDENT')")
     public ResponseEntity<?> getMy() {
         String username = (String) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
         var userOpt = userRepo.findByUsername(username);
@@ -83,6 +91,7 @@ public class SubsidyController {
 
     // ─── Phòng đào tạo: danh sách chờ duyệt ───────────────────────────────
     @GetMapping("/pending")
+    @PreAuthorize("hasAnyRole('TRAINING', 'ADMIN')")
     public ResponseEntity<?> getPending() {
         List<SubsidyApplication> list = appRepo.findByTrangThaiOrderByNgayNopAsc("pending");
         List<Map<String, Object>> result = new ArrayList<>();
@@ -108,6 +117,7 @@ public class SubsidyController {
 
     // ─── Phòng đào tạo: tất cả đơn (cả lịch sử) ─────────────────────────
     @GetMapping("/all")
+    @PreAuthorize("hasAnyRole('TRAINING', 'ADMIN')")
     public ResponseEntity<?> getAll() {
         List<SubsidyApplication> list = appRepo.findAllByOrderByNgayNopDesc();
         List<Map<String, Object>> result = new ArrayList<>();
@@ -135,6 +145,7 @@ public class SubsidyController {
 
     // ─── Duyệt đơn + tự động áp giảm trừ vào học phí ────────────────────
     @PostMapping("/{id}/approve")
+    @PreAuthorize("hasAnyRole('TRAINING', 'ADMIN')")
     @Transactional
     public ResponseEntity<?> approve(@PathVariable Long id) {
         var appOpt = appRepo.findById(id);
@@ -144,65 +155,35 @@ public class SubsidyController {
         if (!"pending".equals(app.getTrangThai()))
             return ResponseEntity.badRequest().body(ApiResponse.error("Đơn đã được xử lý"));
 
-        // Lấy người duyệt
+        var policyOpt = policyRepo.findByDienChinhSach(app.getDienChinhSach());
+        if (policyOpt.isEmpty() || !Boolean.TRUE.equals(policyOpt.get().getActive())) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Chính sách miễn giảm không còn hiệu lực"));
+        }
+        int mucGiam = policyOpt.get().getMucGiam();
+
         String username = (String) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
         app.setTrangThai("approved");
         app.setNgayDuyet(LocalDateTime.now());
         app.setNguoiDuyet(username);
         appRepo.save(app);
 
-        // Cập nhật dienChinhSach cho Student
         studentRepo.findById(app.getMaSV()).ifPresent(sv -> {
             sv.setDienChinhSach(app.getDienChinhSach());
             studentRepo.save(sv);
         });
 
-        // Lấy mức giảm từ SubsidyPolicy
-        int mucGiam = 0;
-        var policyOpt = policyRepo.findByDienChinhSach(app.getDienChinhSach());
-        if (policyOpt.isPresent()) mucGiam = policyOpt.get().getMucGiam();
-
-        // Lấy danh sách học phí cần áp dụng
-        List<Tuition> tList;
-        if (app.getMaHK() != null && !app.getMaHK().isEmpty()) {
-            var tOpt = tuitionRepo.findByMaSVAndMaHK(app.getMaSV(), app.getMaHK());
-            tList = tOpt.map(List::of).orElse(List.of());
-        } else {
-            tList = tuitionRepo.findByMaSV(app.getMaSV());
-        }
-
-        for (Tuition t : tList) {
-            if (t.getTongHocPhi() == null || t.getTongHocPhi().compareTo(BigDecimal.ZERO) == 0) continue;
-
-            BigDecimal giamTru = t.getTongHocPhi()
-                .multiply(BigDecimal.valueOf(mucGiam))
-                .divide(BigDecimal.valueOf(100));
-            t.setGiamTru(giamTru);
-            t.setSoTienPhaiDong(t.getTongHocPhi().subtract(giamTru));
-            t.setDienChinhSach(app.getDienChinhSach());
-
-            // Số dư: nếu đã đóng > phải đóng
-            BigDecimal daDong = t.getSoTienDaDong() != null ? t.getSoTienDaDong() : BigDecimal.ZERO;
-            if (daDong.compareTo(t.getSoTienPhaiDong()) > 0) {
-                t.setSoDu(daDong.subtract(t.getSoTienPhaiDong()));
-            }
-
-            // Cập nhật trạng thái
-            if (daDong.compareTo(t.getSoTienPhaiDong()) >= 0) t.setTrangThai("paid");
-            else if (daDong.compareTo(BigDecimal.ZERO) > 0) t.setTrangThai("partial");
-
-            t.setThoiGianCapNhat(LocalDateTime.now());
-            tuitionRepo.save(t);
-        }
+        TuitionService.SubsidyUpdate update = tuitionService.applyApprovedSubsidy(app, mucGiam);
 
         Map<String, Object> resp = new LinkedHashMap<>();
         resp.put("message", "Đã duyệt và áp dụng giảm trừ " + mucGiam + "%");
-        resp.put("appliedTo", tList.size());
+        resp.put("appliedTo", update.appliedTo());
+        resp.put("refundedAmount", update.refundedAmount());
         return ResponseEntity.ok(ApiResponse.ok(resp));
     }
 
     // ─── Từ chối đơn ────────────────────────────────────────────────────
     @PostMapping("/{id}/reject")
+    @PreAuthorize("hasAnyRole('TRAINING', 'ADMIN')")
     @Transactional
     public ResponseEntity<?> reject(@PathVariable Long id, @RequestBody(required = false) Map<String, String> body) {
         var appOpt = appRepo.findById(id);

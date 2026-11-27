@@ -9,7 +9,7 @@ import {
   profileAPI, ProfileDTO,
   authAPI, semesterAPI, SemesterDTO,
   courseAPI, CourseDTO,
-  tuitionAPI, TuitionDTO,
+  tuitionAPI, TuitionDTO, walletAPI,
 } from "./services/api";
 import { CheckCircle2, XCircle, AlertCircle, Clock, BookOpen, Award, BarChart3,
   CalendarCheck, Bell, TrendingUp, ChevronDown, ChevronRight, Info,
@@ -57,6 +57,47 @@ function Spinner() {
       <div className="animate-spin w-8 h-8 border-2 border-primary border-t-transparent rounded-full" />
     </div>
   );
+}
+
+function localDateIso() {
+  const today = new Date();
+  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+}
+
+function isRegistrationOpen(semester: SemesterDTO, today = localDateIso()) {
+  return Boolean(
+    semester.registrationStart &&
+    semester.registrationEnd &&
+    semester.registrationEnd >= semester.registrationStart &&
+    today >= semester.registrationStart &&
+    today <= semester.registrationEnd &&
+    !semester.registrationLocked
+  );
+}
+
+function isSchedulePublished(semester: SemesterDTO, today = localDateIso()) {
+  return Boolean(
+    semester.registrationEnd &&
+    semester.startDate &&
+    today > semester.registrationEnd &&
+    semester.startDate > semester.registrationEnd
+  );
+}
+
+function activeSemesters(semesters: SemesterDTO[]) {
+  return semesters.filter(semester => semester.status !== "completed");
+}
+
+function latestSemester(semesters: SemesterDTO[]) {
+  return [...semesters].sort((a, b) => (b.startDate ?? "").localeCompare(a.startDate ?? ""))[0];
+}
+
+function defaultScheduleSemester(semesters: SemesterDTO[]) {
+  const published = semesters.filter(isSchedulePublished);
+  return published.find(semester => semester.current)
+    ?? latestSemester(published)
+    ?? semesters.find(semester => semester.current)
+    ?? latestSemester(semesters);
 }
 
 // ─── Student Dashboard ────────────────────────────────────────────────────────
@@ -291,38 +332,113 @@ export function CourseRegistration({ user }: { user: AppUser }) {
   const [sections, setSections] = useState<ClassSectionDTO[]>([]);
   const [myRegs, setMyRegs] = useState<RegistrationDTO[]>([]);
   const [currentSem, setCurrentSem] = useState<SemesterDTO | null>(null);
+  const [semesters, setSemesters] = useState<SemesterDTO[]>([]);
+  const [studentKhoaHoc, setStudentKhoaHoc] = useState<number | undefined>();
+  const [selectedSemesterCode, setSelectedSemesterCode] = useState("");
   const [courses, setCourses] = useState<CourseDTO[]>([]);
-  const [tuition, setTuition] = useState<TuitionDTO | null>(null);
+  const [sectionFees, setSectionFees] = useState<Record<string, number | null>>({});
+  const [walletBalance, setWalletBalance] = useState(0);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [registering, setRegistering] = useState<string | null>(null);
 
-  const loadData = () => {
+  const loadSectionsWithFees = async (loadedSections: ClassSectionDTO[]) => {
+    const feeResults = await Promise.all(loadedSections.map(async section => {
+      try {
+        const fee = await registrationAPI.getFee(section.maLHP);
+        return { maLHP: section.maLHP, soTien: fee.soTien };
+      } catch (error) {
+        return { maLHP: section.maLHP, soTien: null, error };
+      }
+    }));
+    setSections(loadedSections);
+    setSectionFees(Object.fromEntries(feeResults.map(({ maLHP, soTien }) => [maLHP, soTien])));
+    const failedFee = feeResults.find(result => "error" in result);
+    if (failedFee && "error" in failedFee) {
+      console.error(failedFee.error);
+      toast.error(failedFee.error instanceof Error
+        ? failedFee.error.message
+        : "Không thể tải học phí của một số lớp học phần");
+    }
+  };
+
+  const loadData = async () => {
     setLoading(true);
-    profileAPI.get().then(profile => {
-      return Promise.all([semesterAPI.getCurrent(profile.khoaHoc), Promise.resolve(profile)]);
-    })
-      .then(([sem, profile]) => {
-        setCurrentSem(sem);
-        return Promise.all([
-          classSectionAPI.getAll({ maHK: sem.code, khoaHoc: profile.khoaHoc ?? undefined }).then(setSections),
-          registrationAPI.getMy().then(setMyRegs),
-          courseAPI.getAll({ size: 100 }).then(r => setCourses(r.content ?? (Array.isArray(r) ? r : []))).catch(() => {}),
-          tuitionAPI.getMyBySemester(sem.code).then(setTuition).catch(() => {}),
-        ]);
-      })
-      .catch(console.error)
-      .finally(() => setLoading(false));
+    try {
+      const profile = await profileAPI.get();
+      const [allSemesters, registrations, courseResult, wallet] = await Promise.all([
+        semesterAPI.getAll(profile.khoaHoc),
+        registrationAPI.getMy(),
+        courseAPI.getAll({ size: 100 }),
+        walletAPI.getMy(),
+      ]);
+      const choices = activeSemesters(allSemesters);
+      const today = localDateIso();
+      const defaultSemester = choices.find(semester => isRegistrationOpen(semester, today))
+        ?? choices.find(semester => semester.current)
+        ?? latestSemester(choices);
+
+      setStudentKhoaHoc(profile.khoaHoc);
+      setSemesters(choices);
+      setMyRegs(registrations);
+      setCourses(courseResult.content ?? (Array.isArray(courseResult) ? courseResult : []));
+      setWalletBalance(wallet.balance ?? 0);
+
+      if (!defaultSemester) {
+        setCurrentSem(null);
+        setSelectedSemesterCode("");
+        setSections([]);
+        setSectionFees({});
+        return;
+      }
+
+      setCurrentSem(defaultSemester);
+      setSelectedSemesterCode(defaultSemester.code);
+      const loadedSections = await classSectionAPI.getAll({
+        maHK: defaultSemester.code,
+        khoaHoc: profile.khoaHoc ?? undefined,
+      });
+      await loadSectionsWithFees(loadedSections);
+    } catch (e: any) {
+      toast.error(e.message ?? "Không thể tải dữ liệu đăng ký học phần");
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => { loadData(); }, []);
+
+  const handleSemesterChange = async (code: string) => {
+    const semester = semesters.find(item => item.code === code);
+    if (!semester) return;
+    setSelectedSemesterCode(code);
+    setCurrentSem(semester);
+    setLoading(true);
+    try {
+      const loadedSections = await classSectionAPI.getAll({ maHK: code, khoaHoc: studentKhoaHoc });
+      await loadSectionsWithFees(loadedSections);
+    } catch (e: any) {
+      toast.error(e.message ?? "Không thể tải lớp học phần");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   if (loading) return <Spinner />;
 
   const courseMap = new Map(courses.map(c => [c.maMH, c]));
   const myLHPs = new Set(myRegs.map(r => r.maLHP));
 
-  const available = sections.filter(s => {
+  const localToday = localDateIso();
+  const registrationStart = currentSem?.registrationStart ?? "";
+  const registrationEnd = currentSem?.registrationEnd ?? "";
+  const registrationWindowValid = Boolean(registrationStart && registrationEnd && registrationEnd >= registrationStart);
+  const registrationWindowExpired = registrationWindowValid && localToday > registrationEnd;
+  const regOpen = Boolean(currentSem && isRegistrationOpen(currentSem, localToday));
+  const registrationAllowed = !currentSem?.registrationLocked && regOpen;
+
+  const visibleSections = registrationWindowValid && !registrationWindowExpired ? sections : [];
+  const available = visibleSections.filter(s => {
     if (myLHPs.has(s.maLHP)) return false;
     const q = search.toLowerCase();
     if (!q) return true;
@@ -333,15 +449,15 @@ export function CourseRegistration({ user }: { user: AppUser }) {
   const mySections = sections.filter(s => myLHPs.has(s.maLHP));
 
   // Calculate total registered fee
-  const totalFee = mySections.reduce((sum, s) => {
-    const c = courseMap.get(s.maMH ?? "");
-    return sum + (c?.hocPhi ?? 0) + (c?.phiThucHanh ?? 0);
-  }, 0);
-
-  const tuitionStatus = tuition?.trangThai;
-  const hasPaid = tuitionStatus === "paid" || tuitionStatus === "partial";
+  const totalFeeKnown = mySections.every(section => sectionFees[section.maLHP] != null);
+  const totalFee = mySections.reduce((sum, section) => sum + (sectionFees[section.maLHP] ?? 0), 0);
+  const totalFeeLabel = totalFeeKnown ? `${totalFee.toLocaleString("vi-VN")}đ` : "Chưa đủ dữ liệu";
 
   const handleRegister = async (maLHP: string) => {
+    if (!registrationAllowed) {
+      toast.error("Đăng ký học phần hiện không mở");
+      return;
+    }
     const section = sections.find(s => s.maLHP === maLHP);
     const course = courseMap.get(section?.maMH ?? "");
     // Warn if full
@@ -351,7 +467,13 @@ export function CourseRegistration({ user }: { user: AppUser }) {
     }
     setRegistering(maLHP);
     try {
-      await registrationAPI.register(user.refId, maLHP);
+      const { soTien, soDuToiThieuSauDangKy } = await registrationAPI.getFee(maLHP);
+      if (walletBalance < soTien + soDuToiThieuSauDangKy) {
+        toast.error(`Ví cần ${Number(soTien + soDuToiThieuSauDangKy).toLocaleString("vi-VN")}đ để đăng ký môn này và giữ lại tối thiểu 200đ. Số dư hiện tại: ${walletBalance.toLocaleString("vi-VN")}đ.`);
+        return;
+      }
+      if (!confirm(`Học phí môn ${course?.tenMH ?? maLHP} là ${Number(soTien).toLocaleString("vi-VN")}đ. Khoản này sẽ bị trừ khỏi ví khi đăng ký. Tiếp tục?`)) return;
+      await registrationAPI.register(maLHP);
       toast.success(`Đăng ký ${course?.tenMH ?? maLHP} thành công! Lịch học đã được cập nhật.`);
       loadData();
     } catch (e: any) {
@@ -366,6 +488,10 @@ export function CourseRegistration({ user }: { user: AppUser }) {
       toast.error("Đăng ký học phần đang bị khóa bởi Phòng Đào tạo, không thể hủy đăng ký");
       return;
     }
+    if (!registrationAllowed) {
+      toast.error("Chỉ có thể hủy học phần trong thời hạn đăng ký");
+      return;
+    }
     if (!confirm("Xác nhận hủy đăng ký học phần này?")) return;
     const reg = myRegs.find(r => r.maLHP === maLHP);
     if (!reg?.id) return;
@@ -378,43 +504,51 @@ export function CourseRegistration({ user }: { user: AppUser }) {
     }
   };
 
-  // Check if registration period is open
-  const now = new Date().toISOString().slice(0, 10);
-  const regOpen = currentSem?.registrationStart && currentSem?.registrationEnd &&
-    now >= currentSem.registrationStart && now <= currentSem.registrationEnd;
-
   return (
     <div className="space-y-4">
       <div className="flex items-start justify-between">
         <div>
           <h2 style={{ fontSize: "15px", fontWeight: 700 }} className="text-foreground">Đăng ký Học phần</h2>
           <p style={{ fontSize: "12px" }} className="text-muted-foreground">
-            {currentSem?.name} · Thời hạn đăng ký: {currentSem?.registrationStart} → {currentSem?.registrationEnd}
+            {currentSem?.name} · Thời hạn đăng ký: {registrationStart || "—"} → {registrationEnd || "Chưa cấu hình"}
           </p>
         </div>
         <div className="flex items-center gap-2">
+          {semesters.length > 1 && (
+            <select value={selectedSemesterCode} onChange={e => handleSemesterChange(e.target.value)}
+              className="px-2.5 py-1.5 rounded-lg border bg-background text-foreground text-xs">
+              {semesters.map(semester => (
+                <option key={semester.code} value={semester.code}>{semester.name}</option>
+              ))}
+            </select>
+          )}
           {currentSem?.registrationLocked && (
             <span className="px-2.5 py-1 bg-red-100 text-red-700 rounded-lg text-xs font-medium border border-red-200 flex items-center gap-1"><Lock className="w-3 h-3" /> Đăng ký đang bị khóa</span>
           )}
-          {!currentSem?.registrationLocked && regOpen === false && (
-            <span className="px-2.5 py-1 bg-amber-100 text-amber-700 rounded-lg text-xs font-medium border border-amber-200">Ngoài thời hạn đăng ký</span>
+          {!currentSem?.registrationLocked && !registrationWindowValid && (
+            <span className="px-2.5 py-1 bg-amber-100 text-amber-700 rounded-lg text-xs font-medium border border-amber-200">Chưa cấu hình thời hạn đăng ký</span>
+          )}
+          {!currentSem?.registrationLocked && registrationWindowValid && !regOpen && (
+            <span className="px-2.5 py-1 bg-amber-100 text-amber-700 rounded-lg text-xs font-medium border border-amber-200">
+              {registrationWindowExpired ? "Đã hết hạn đăng ký" : "Chưa đến thời hạn đăng ký"}
+            </span>
           )}
           {!currentSem?.registrationLocked && regOpen && (
-            <span className="px-2.5 py-1 bg-emerald-100 text-emerald-700 rounded-lg text-xs font-medium border border-emerald-200">Đang mở đăng ký</span>
+            <span className="px-2.5 py-1 bg-emerald-100 text-emerald-700 rounded-lg text-xs font-medium border border-emerald-200">Đang mở đăng ký · Ví: {walletBalance.toLocaleString("vi-VN")}đ</span>
           )}
           <div className="px-3 py-1.5 rounded-lg border bg-primary/10 border-primary/20 text-primary">
-            <p style={{ fontSize: "11px", fontWeight: 600 }}>{mySections.length} môn · {totalFee.toLocaleString("vi-VN")}đ</p>
+            <p style={{ fontSize: "11px", fontWeight: 600 }}>{mySections.length} môn · {totalFeeLabel}</p>
           </div>
         </div>
       </div>
 
-      {/* Tuition status banner */}
-      {tuition && tuitionStatus === "unpaid" && (
-        <div className="flex items-center gap-3 p-3 bg-red-50 border border-red-200 rounded-xl">
-          <AlertCircle className="w-5 h-5 text-red-600 shrink-0" />
+      {/* Prepaid wallet status */}
+      {walletBalance < 200 && (
+        <div className="flex items-center gap-3 p-3 bg-amber-50 border border-amber-200 rounded-xl">
+          <AlertCircle className="w-5 h-5 text-amber-600 shrink-0" />
           <div className="flex-1">
-            <p style={{ fontSize: "12px", fontWeight: 600 }} className="text-red-700">Chưa đóng học phí học kỳ này</p>
-            <p style={{ fontSize: "11px" }} className="text-red-600">Bạn cần đóng học phí trước khi đăng ký học phần. Liên hệ Phòng Đào tạo để được hỗ trợ.</p>
+            <p style={{ fontSize: "12px", fontWeight: 600 }} className="text-amber-700">Ví của bạn chưa đủ số dư tối thiểu</p>
+            <p style={{ fontSize: "11px" }} className="text-amber-700">Nạp tiền vào ví trong mục Học phí. Mỗi môn cần đủ học phí và giữ lại ít nhất 200đ sau đăng ký.</p>
           </div>
         </div>
       )}
@@ -426,7 +560,7 @@ export function CourseRegistration({ user }: { user: AppUser }) {
           {mySections.length > 0 && (
             <div className="text-right">
               <span style={{ fontSize: "11px" }} className="text-muted-foreground">Tổng học phí ước tính: </span>
-              <span style={{ fontSize: "12px", fontWeight: 700 }} className="text-violet-600">{totalFee.toLocaleString("vi-VN")}đ</span>
+              <span style={{ fontSize: "12px", fontWeight: 700 }} className="text-violet-600">{totalFeeLabel}</span>
             </div>
           )}
         </div>
@@ -445,6 +579,7 @@ export function CourseRegistration({ user }: { user: AppUser }) {
               <tbody className="divide-y divide-border/50">
                 {mySections.map(sec => {
                   const c = courseMap.get(sec.maMH ?? "");
+                  const fee = sectionFees[sec.maLHP];
                   return (
                     <tr key={sec.maLHP} className="hover:bg-muted/20">
                       <td className="py-2 px-3"><span className="font-mono text-primary" style={{ fontSize: "11px" }}>{sec.maLHP}</span></td>
@@ -453,9 +588,11 @@ export function CourseRegistration({ user }: { user: AppUser }) {
                       <td className="py-2 px-3 text-muted-foreground">{sec.maGV ?? "—"}</td>
                       <td className="py-2 px-3 text-muted-foreground">{sec.thu} · Tiết {sec.tietHoc}</td>
                       <td className="py-2 px-3 text-muted-foreground">{sec.phongHoc}</td>
-                      <td className="py-2 px-3 text-emerald-700 font-medium">{c?.hocPhi?.toLocaleString("vi-VN") ?? "—"}đ</td>
+                      <td className="py-2 px-3 text-emerald-700 font-medium">
+                        {fee == null ? "Không tải được" : `${fee.toLocaleString("vi-VN")}đ`}
+                      </td>
                       <td className="py-2 px-3">
-                        {currentSem?.registrationLocked ? (
+                        {!registrationAllowed ? (
                           <span className="px-2 py-0.5 text-muted-foreground text-[10px]">Đã khóa</span>
                         ) : (
                           <button onClick={() => handleCancel(sec.maLHP)}
@@ -484,7 +621,7 @@ export function CourseRegistration({ user }: { user: AppUser }) {
       {/* Available sections */}
       <div className="bg-card rounded-xl border border-border p-4">
         <div className="flex items-center justify-between mb-3">
-          <h3 style={{ fontSize: "13px", fontWeight: 600 }} className="text-foreground">Học phần mở đăng ký ({available.length})</h3>
+          <h3 style={{ fontSize: "13px", fontWeight: 600 }} className="text-foreground">{registrationAllowed ? "Học phần mở đăng ký" : "Danh sách lớp học phần"} ({available.length})</h3>
           <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Tìm môn học, mã lớp..."
             className="px-2.5 py-1 bg-background border border-border rounded-lg text-foreground focus:outline-none focus:ring-1 focus:ring-ring" style={{ fontSize: "12px", width: "200px" }} />
         </div>
@@ -501,6 +638,7 @@ export function CourseRegistration({ user }: { user: AppUser }) {
               {available.map(sec => {
                 const full = (sec.siSoHienTai ?? 0) >= (sec.siSoToiDa ?? 999);
                 const c = courseMap.get(sec.maMH ?? "");
+                const fee = sectionFees[sec.maLHP];
                 const fillPct = Math.round(((sec.siSoHienTai ?? 0) / (sec.siSoToiDa ?? 1)) * 100);
                 return (
                   <tr key={sec.maLHP} className="hover:bg-muted/30 transition-colors">
@@ -520,12 +658,12 @@ export function CourseRegistration({ user }: { user: AppUser }) {
                       </div>
                     </td>
                     <td className="py-2 px-2 text-emerald-700 font-medium whitespace-nowrap">
-                      {c?.hocPhi ? `${c.hocPhi.toLocaleString("vi-VN")}đ` : "—"}
+                      {fee == null ? "Không tải được" : `${fee.toLocaleString("vi-VN")}đ`}
                     </td>
                     <td className="py-2 px-2">
                       <button
                         onClick={() => handleRegister(sec.maLHP)}
-                        disabled={full || registering === sec.maLHP}
+                        disabled={full || registering === sec.maLHP || !registrationAllowed}
                         className="px-2.5 py-1 bg-primary text-primary-foreground rounded-lg disabled:opacity-40 hover:opacity-90 transition-opacity whitespace-nowrap"
                         style={{ fontSize: "11px", fontWeight: 500 }}>
                         {registering === sec.maLHP ? "Đang ĐK..." : "Đăng ký"}
@@ -538,7 +676,9 @@ export function CourseRegistration({ user }: { user: AppUser }) {
           </table>
           {available.length === 0 && (
             <p style={{ fontSize: "12px" }} className="text-muted-foreground text-center py-6">
-              {search ? "Không tìm thấy lớp học phần phù hợp" : "Không có lớp học phần nào để đăng ký"}
+              {!registrationWindowValid ? "Học kỳ chưa có thời hạn đăng ký hợp lệ; các lớp chưa được hiển thị." :
+                registrationWindowExpired ? "Đã hết hạn đăng ký; danh sách lớp mở đã được ẩn." :
+                  search ? "Không tìm thấy lớp học phần phù hợp" : "Không có lớp học phần nào để đăng ký"}
             </p>
           )}
         </div>
@@ -551,11 +691,54 @@ export function CourseRegistration({ user }: { user: AppUser }) {
 
 export function StudentSchedule({ user }: { user: AppUser }) {
   const [sessions, setSessions] = useState<ScheduleSessionDTO[]>([]);
+  const [semesters, setSemesters] = useState<SemesterDTO[]>([]);
+  const [currentSem, setCurrentSem] = useState<SemesterDTO | null>(null);
+  const [selectedSemesterCode, setSelectedSemesterCode] = useState("");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    scheduleAPI.getMySchedule().then(setSessions).catch(console.error).finally(() => setLoading(false));
-  }, []);
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const profile = await profileAPI.get();
+        const choices = await semesterAPI.getAll(profile.khoaHoc);
+        if (cancelled) return;
+        const initialSemester = defaultScheduleSemester(choices);
+        setSemesters(choices);
+        if (!initialSemester) {
+          setCurrentSem(null);
+          setSelectedSemesterCode("");
+          setSessions([]);
+          return;
+        }
+        setCurrentSem(initialSemester);
+        setSelectedSemesterCode(initialSemester.code);
+        setSessions(await scheduleAPI.getMySchedule(initialSemester.code));
+      } catch (e: any) {
+        if (!cancelled) toast.error(e.message ?? "Không thể tải thời khóa biểu");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    load();
+    return () => { cancelled = true; };
+  }, [user.refId]);
+
+  const handleSemesterChange = async (code: string) => {
+    const semester = semesters.find(item => item.code === code);
+    if (!semester) return;
+    setSelectedSemesterCode(code);
+    setCurrentSem(semester);
+    setSessions([]);
+    setLoading(true);
+    try {
+      setSessions(await scheduleAPI.getMySchedule(code));
+    } catch (e: any) {
+      toast.error(e.message ?? "Không thể tải thời khóa biểu");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   // Build timetable: dayIndex → period → session
   // Must be before any conditional return (hooks rules)
@@ -591,10 +774,33 @@ export function StudentSchedule({ user }: { user: AppUser }) {
 
   return (
     <div className="space-y-4">
-      <div>
+      <div className="flex items-start justify-between gap-3">
+        <div>
         <h2 style={{ fontSize: "15px", fontWeight: 700 }} className="text-foreground">Thời khóa biểu</h2>
-        <p style={{ fontSize: "12px" }} className="text-muted-foreground">{sessions[0]?.semester ?? "Học kỳ hiện tại"}</p>
+        <p style={{ fontSize: "12px" }} className="text-muted-foreground">{currentSem?.name ?? "Chưa có học kỳ"}</p>
+        </div>
+        {semesters.length > 1 && (
+          <select value={selectedSemesterCode} onChange={e => handleSemesterChange(e.target.value)}
+            className="px-2.5 py-1.5 rounded-lg border bg-background text-foreground text-xs">
+            {semesters.map(semester => (
+              <option key={semester.code} value={semester.code}>{semester.name}</option>
+            ))}
+          </select>
+        )}
       </div>
+
+      {sessions.length === 0 && (
+        <div className="bg-muted/20 rounded-xl border border-border p-4 text-center">
+          <p style={{ fontSize: "12px" }} className="text-muted-foreground">
+            {currentSem && !isSchedulePublished(currentSem)
+              ? currentSem.registrationEnd && currentSem.startDate &&
+                currentSem.startDate > currentSem.registrationEnd
+                ? `Thời khóa biểu sẽ hiển thị sau khi hết hạn đăng ký (${new Date(`${currentSem.registrationEnd}T00:00:00`).toLocaleDateString("vi-VN")}). Ngày bắt đầu học: ${new Date(`${currentSem.startDate}T00:00:00`).toLocaleDateString("vi-VN")}.`
+                : "Học kỳ chưa có thời hạn đăng ký và ngày bắt đầu học hợp lệ để công bố thời khóa biểu."
+              : "Chưa có học phần nào được đăng ký trong học kỳ này."}
+          </p>
+        </div>
+      )}
 
       <div className="bg-card rounded-xl border border-border overflow-auto">
         <table className="w-full border-collapse min-w-[640px]" style={{ fontSize: "11px" }}>
@@ -791,7 +997,9 @@ export function StudentTranscript({ user }: { user: AppUser }) {
               <tbody className="divide-y divide-border/50">
                 {graded.map(g => (
                   <tr key={g.id ?? g.maLHP} className="hover:bg-muted/20">
-                    <td className="px-3 py-2 font-mono text-muted-foreground" style={{ fontSize: "12px" }}>{g.maLHP}</td>
+                    <td className="px-3 py-2 font-mono text-muted-foreground" style={{ fontSize: "12px" }}>
+                      {g.maLHP}
+                    </td>
                     <td className="px-3 py-2 text-center text-muted-foreground" style={{ fontSize: "12px" }}>{g.diemQT?.toFixed(1) ?? "—"}</td>
                     <td className="px-3 py-2 text-center text-muted-foreground" style={{ fontSize: "12px" }}>{g.diemThi?.toFixed(1) ?? "—"}</td>
                     <td className={`px-3 py-2 text-center font-bold ${(g.diemTongKet ?? 0) >= 5 ? "text-foreground" : "text-red-600"}`} style={{ fontSize: "13px" }}>

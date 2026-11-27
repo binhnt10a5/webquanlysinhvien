@@ -1,0 +1,9 @@
+TAI LIEU HOC PHAN - IT301
+He dieu hanh
+
+Chu de tham khao:
+- Tien trinh, luong va lap lich CPU.
+- Quan ly bo nho, tep va he thong vao/ra.
+- Dong bo va cac van de co ban trong he dieu hanh.
+
+Tai lieu tham khao cua hoc phan.

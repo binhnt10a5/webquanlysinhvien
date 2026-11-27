@@ -241,7 +241,7 @@ export function TrainingDashboard() {
           <div className="flex items-center justify-between mb-4">
             <div>
               <h3 style={{ fontSize: "14px", fontWeight: 700 }} className="text-foreground">Cảnh Báo Học Vụ Khẩn</h3>
-              <p style={{ fontSize: "11px" }} className="text-muted-foreground">Sinh viên học vụ yếu hoặc nợ học phí vượt ngưỡng cảnh báo</p>
+              <p style={{ fontSize: "11px" }} className="text-muted-foreground">Sinh viên cần hỗ trợ học vụ hoặc có vấn đề về số dư ví học phí</p>
             </div>
             <AlertCircle className="w-5 h-5 text-red-500 animate-bounce" />
           </div>
@@ -384,10 +384,13 @@ export function SemesterManagement() {
                       <button onClick={() => openEdit(s)} className="text-primary hover:underline" style={{ fontSize: "11px" }}>Sửa</button>
                       <button
                         onClick={async () => {
-                          const route = s.registrationLocked ? `/semesters/${s.id}/unlock-registration` : `/semesters/${s.id}/lock-registration`;
-                          await semesterAPI.update(s.id!, { registrationLocked: !s.registrationLocked }).catch(() => {});
-                          toast.success(s.registrationLocked ? "Đã mở đăng ký học phần" : "Đã khóa đăng ký học phần");
-                          loadSemesters();
+                          try {
+                            await semesterAPI.update(s.id!, { registrationLocked: !s.registrationLocked });
+                            toast.success(s.registrationLocked ? "Đã mở đăng ký học phần" : "Đã khóa đăng ký học phần");
+                            loadSemesters();
+                          } catch (e: any) {
+                            toast.error(e.message ?? "Không thể cập nhật trạng thái đăng ký");
+                          }
                         }}
                         className={`text-xs font-medium px-2 py-0.5 rounded border ${s.registrationLocked ? "border-emerald-300 text-emerald-700 hover:bg-emerald-50" : "border-amber-300 text-amber-700 hover:bg-amber-50"}`}
                         style={{ fontSize: "10px" }}>
@@ -1802,6 +1805,17 @@ export function RegistrationOverview() {
 
   const registeredStudents = sections.reduce((sum, s) => sum + (s.siSoHienTai ?? 0), 0);
   const openSections = sections.filter(s => !s.gradesLocked).length;
+  const registerOnBehalf = async (maLHP: string) => {
+    const maSV = window.prompt(`Nhập mã sinh viên cần đăng ký lớp ${maLHP}:`)?.trim();
+    if (!maSV) return;
+    try {
+      await registrationAPI.registerOnBehalf(maSV, maLHP);
+      toast.success(`Đã đăng ký ${maSV} vào lớp ${maLHP}; học phí đã trừ từ ví sinh viên.`);
+      await loadSections();
+    } catch (e: any) {
+      toast.error(e.message ?? "Không thể đăng ký hộ sinh viên");
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -1851,6 +1865,9 @@ export function RegistrationOverview() {
                     <span style={{ fontSize: "12px", fontWeight: 600 }} className="text-foreground">{sec.siSoHienTai ?? 0}/{sec.siSoToiDa ?? 0}</span>
                     <p style={{ fontSize: "10px" }} className="text-muted-foreground">{pct}%</p>
                   </div>
+                  <button onClick={() => registerOnBehalf(sec.maLHP)}
+                    className="shrink-0 px-2.5 py-1 rounded border border-primary/30 text-primary hover:bg-primary/10"
+                    style={{ fontSize: "11px" }}>Đăng ký hộ</button>
                 </div>
               );
             })}
@@ -3487,7 +3504,6 @@ export function TuitionManagement() {
   const [policies, setPolicies] = useState<SubsidyPolicyDTO[]>([]);
   const [configs, setConfigs] = useState<TuitionConfigDTO[]>([]);
   const [loading, setLoading] = useState(true);
-  const [generating, setGenerating] = useState(false);
   const [search, setSearch] = useState("");
   const [showDetail, setShowDetail] = useState<TuitionDTO | null>(null);
   const [paymentModal, setPaymentModal] = useState<TuitionDTO | null>(null);
@@ -3513,32 +3529,21 @@ export function TuitionManagement() {
     setLoading(true);
     try {
       const [tData, sData, cData] = await Promise.all([
-        tuitionAPI.getBySemester(semFilter).catch(() => [] as TuitionDTO[]),
+        tuitionAPI.synchronizeForSemester(semFilter),
         studentAPI.getAll({ size: 500 }).then(r => (r as any).content ?? r),
         tuitionConfigAPI.getBySemester(semFilter).catch(() => [] as TuitionConfigDTO[]),
       ]);
       setTuitions(Array.isArray(tData) ? tData : []);
       setStudents(Array.isArray(sData) ? sData : []);
       setConfigs(Array.isArray(cData) ? cData : []);
-    } catch (e) { console.error(e); } finally { setLoading(false); }
-  };
-
-  const handleGenerateTuition = async () => {
-    if (!confirm(`Tạo hóa đơn học phí cho học kỳ ${semFilter}? Thao tác này sẽ tính lại học phí cho TẤT CẢ sinh viên dựa trên số tín chỉ đã đăng ký.`)) return;
-    setGenerating(true);
-    try {
-      const result = await tuitionAPI.generateForSemester(semFilter);
-      setTuitions(Array.isArray(result) ? result : []);
-      toast.success(`Đã tạo ${Array.isArray(result) ? result.length : 0} hóa đơn học phí`);
-    } catch (e: any) { toast.error(e.message); }
-    finally { setGenerating(false); }
+    } catch (e) { console.error(e); toast.error(e instanceof Error ? e.message : "Không thể đồng bộ học phí"); } finally { setLoading(false); }
   };
 
   const handlePay = async () => {
     if (!paymentModal) return;
     if (payAmount <= 0) { toast.error("Nhập số tiền > 0"); return; }
     try {
-      await tuitionAPI.pay({ maHK: semFilter, soTien: payAmount });
+      await tuitionAPI.pay({ maHK: semFilter, maSV: paymentModal.maSV, soTien: payAmount });
       toast.success("Đã ghi nhận thanh toán");
       setPaymentModal(null);
       loadData();
@@ -3592,10 +3597,6 @@ export function TuitionManagement() {
           <button onClick={() => { /* export excel */ }}
             className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[12px] font-medium">
             <FileSpreadsheet className="w-3.5 h-3.5" /> Xuất Excel
-          </button>
-          <button onClick={handleGenerateTuition} disabled={generating}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-primary text-primary-foreground rounded-lg hover:opacity-90 text-[12px] font-semibold disabled:opacity-60">
-            <RefreshCw className={`w-3.5 h-3.5 ${generating ? "animate-spin" : ""}`} /> {generating ? "Đang tạo..." : "Tạo học phí"}
           </button>
         </div>
       </div>
@@ -3689,7 +3690,7 @@ export function TuitionManagement() {
               })}
             </tbody>
           </table>
-          {filtered.length === 0 && <div className="py-10 text-center text-muted-foreground text-[13px]">Chưa có dữ liệu học phí. Nhấn "Tạo học phí" để tính toán.</div>}
+          {filtered.length === 0 && <div className="py-10 text-center text-muted-foreground text-[13px]">Chưa có dữ liệu học phí cho học kỳ này.</div>}
         </div>
       )}
 

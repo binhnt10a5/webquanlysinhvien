@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { AppUser, classSectionAPI, ClassSectionDTO, registrationAPI, RegistrationDTO, BASE_URL, getToken } from "./services/api";
+import { AppUser, classSectionAPI, ClassSectionDTO, registrationAPI, RegistrationDTO, BASE_URL, getToken, expireSession } from "./services/api";
 import {
   FileText, Trash2, Eye, EyeOff, Upload, X, FolderOpen, Filter,
   ExternalLink, File, Film
@@ -14,7 +14,7 @@ function buildHeaders(): HeadersInit {
   return h;
 }
 async function handleResp<T>(res: Response): Promise<T> {
-  if (res.status === 401) { localStorage.removeItem("auth_token"); window.location.href = "/"; throw new Error("Hết phiên"); }
+  if (res.status === 401) { expireSession(); throw new Error("Phiên đăng nhập hết hạn"); }
   if (!res.ok) { const e = await res.json().catch(() => ({ message: `Lỗi ${res.status}` })); throw new Error(e.message ?? "Lỗi server"); }
   if (res.status === 204) return undefined as T;
   const b = await res.json();

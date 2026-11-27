@@ -1,14 +1,14 @@
 import { useState, useEffect, useMemo } from "react";
 import {
   semesterAPI, tuitionAPI, tuitionConfigAPI, subsidyPolicyAPI,
-  facultyAPI, subsidyApplicationAPI, BASE_URL,
+  facultyAPI, subsidyApplicationAPI, walletAPI, BASE_URL,
 } from "./services/api";
 import type {
   SemesterDTO, TuitionDTO, TuitionConfigDTO, SubsidyPolicyDTO,
-  FacultyDTO, AppUser, SubsidyApplicationDTO,
+  FacultyDTO, AppUser, SubsidyApplicationDTO, StudentWalletDTO,
 } from "./services/api";
 import {
-  CreditCard, AlertTriangle, X, Download, Search, Plus, Edit2,
+  CreditCard, AlertTriangle, X, Download, Search, Plus,
   ChevronLeft, ChevronRight, RefreshCw, Settings, FileText, CheckCircle, XCircle, Clock,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -19,6 +19,7 @@ function fmtMoney(n: number | undefined | null) {
 }
 
 function statusBadge(s: string | undefined, soTinChi?: number) {
+  if (!s) return <span className="px-3 py-1 rounded-full text-sm font-semibold bg-gray-100 text-gray-500">Chưa phát sinh học phí</span>;
   if (soTinChi === 0) return <span className="px-3 py-1 rounded-full text-sm font-semibold bg-gray-100 text-gray-500">Chưa đăng ký</span>;
   if (s === "paid") return <span className="px-3 py-1 rounded-full text-sm font-semibold bg-emerald-100 text-emerald-700">Đã đóng đủ</span>;
   if (s === "partial") return <span className="px-3 py-1 rounded-full text-sm font-semibold bg-amber-100 text-amber-700">Đã đóng một phần</span>;
@@ -31,6 +32,20 @@ function Spinner() {
 
 const CS_LABELS: Record<string,string>={HO_NGHEO:"Hộ nghèo",CAN_NGHEO:"Hộ cận nghèo",DAN_TOC:"Dân tộc thiểu số",KHUYET_TAT:"Khuyết tật",CON_THUONG_BINH:"Con thương binh/liệt sĩ",MOC_COI:"Mồ côi",HO_NGHEO_VUOT_KHO:"Hộ nghèo vượt khó",KHAC:"Khác"};
 function csLabel(c?:string){return c?(CS_LABELS[c]??c):"—";}
+const WALLET_TRANSACTION_LABELS:Record<string,string>={
+  DEMO_TOPUP:"Nạp tiền demo vào ví",
+  TUITION_PAYMENT:"Thanh toán học phí từ ví",
+  COURSE_CHARGE:"Trừ tiền đăng ký học phần",
+  COURSE_REFUND:"Hoàn tiền hủy học phần",
+  SUBSIDY_REFUND:"Hoàn tiền miễn giảm",
+  LEGACY_MIGRATION:"Chuyển số dư cũ vào ví",
+};
+function walletTransactionLabel(type:string){return WALLET_TRANSACTION_LABELS[type]??type;}
+function fmtDateTime(value?:string|null){
+  if(!value)return"—";
+  const date=new Date(value);
+  return Number.isNaN(date.getTime())?"—":date.toLocaleString("vi-VN");
+}
 
 async function viewFile(filename: string) {
   try {
@@ -52,21 +67,26 @@ export function StudentTuition({ user }: { user: AppUser }) {
   const [loading,setLoading]=useState(true);
   const [showModal,setShowModal]=useState(false);
   const [showSubModal,setShowSubModal]=useState(false);
-  const [selected,setSelected]=useState<TuitionDTO|null>(null);
-  const [payAmount,setPayAmount]=useState(0);
-  const [payMethod,setPayMethod]=useState<"vnpay"|"momo"|"bank">("vnpay");
+  const [walletBalance,setWalletBalance]=useState(0);
+  const [walletTransactions,setWalletTransactions]=useState<StudentWalletDTO["recentTransactions"]>([]);
+  const [payAmount,setPayAmount]=useState(500000);
   const [paying,setPaying]=useState(false);
   const [subForm,setSubForm]=useState({dienChinhSach:"",maHK:"",giayTo:""});
   const [subFile,setSubFile]=useState<File|null>(null);
   const [submitting,setSubmitting]=useState(false);
 
-  const load=()=>{setLoading(true);Promise.all([tuitionAPI.getMy().catch(()=>[] as TuitionDTO[]),subsidyApplicationAPI.getMy().catch(()=>[] as SubsidyApplicationDTO[]),subsidyPolicyAPI.getAll().catch(()=>[] as SubsidyPolicyDTO[])]).then(([t,a,p])=>{setTuitions(Array.isArray(t)?t:[]);setApps(Array.isArray(a)?a:[]);setPolicies(Array.isArray(p)?p:[]);}).catch(()=>toast.error("Không thể tải dữ liệu")).finally(()=>setLoading(false));};
+  const load=async()=>{setLoading(true);let amountApplied=0;let settlementBalance:number|undefined;try{const settlement=await walletAPI.settleOutstanding();amountApplied=settlement.amountApplied;settlementBalance=settlement.balance;}catch(e){toast.error(e instanceof Error?e.message:"Không thể tự động thanh toán học phí từ ví.");}try{const[t,a,p,w]=await Promise.all([tuitionAPI.getMy(),subsidyApplicationAPI.getMy(),subsidyPolicyAPI.getAll(),walletAPI.getMy()]);setTuitions(Array.isArray(t)?t:[]);setApps(Array.isArray(a)?a:[]);setPolicies(Array.isArray(p)?p:[]);setWalletBalance(w.balance??settlementBalance??0);setWalletTransactions(w.recentTransactions??[]);if(amountApplied>0)toast.success(`Đã trừ ${fmtMoney(amountApplied)} từ ví để thanh toán học phí.`);}catch(e){toast.error(e instanceof Error?e.message:"Không thể tải dữ liệu học phí và ví.");}finally{setLoading(false);}};
   useEffect(()=>{load();},[]);
+  useEffect(()=>{
+    const refreshAfterPayment=()=>load();
+    window.addEventListener("wallet-updated",refreshAfterPayment);
+    return()=>window.removeEventListener("wallet-updated",refreshAfterPayment);
+  },[]);
 
   const totalFee=tuitions.reduce((s,t)=>s+(t.soTienPhaiDong??0),0);
   const totalPaid=tuitions.reduce((s,t)=>s+(t.soTienDaDong??0),0);
   const totalOwed=totalFee-totalPaid;
-  const totalBalance=tuitions.reduce((s,t)=>s+(t.soDu??0),0);
+  const totalBalance=walletBalance;
   const latest=tuitions[0];
   const latestApp=apps[0];
   const hasActiveApp=apps.some(a=>a.trangThai==="pending"||a.trangThai==="approved");
@@ -86,13 +106,15 @@ export function StudentTuition({ user }: { user: AppUser }) {
     catch(e:any){toast.error(e.message);}finally{setSubmitting(false);}
   };
 
-  const openPay=(t:TuitionDTO)=>{setSelected(t);setPayAmount((t.soTienPhaiDong??0)-(t.soTienDaDong??0));setPayMethod("vnpay");setShowModal(true);};
   const handlePay=async()=>{
-    if(!selected||payAmount<=0){toast.error("Số tiền > 0");return;}
-    const max=(selected.soTienPhaiDong??0)-(selected.soTienDaDong??0);
-    if(payAmount>max){toast.error("Vượt quá số tiền còn lại");return;}
+    if(!Number.isInteger(payAmount)||payAmount<=0){toast.error("Số tiền nạp phải là số nguyên đồng lớn hơn 0");return;}
     setPaying(true);
-    try{await tuitionAPI.pay({maHK:selected.maHK,soTien:payAmount,phuongThuc:payMethod});toast.success("Thanh toán thành công " + fmtMoney(payAmount) + "!");setShowModal(false);load();}
+    try{
+      await walletAPI.topUpDemo({soTien:payAmount});
+      toast.success("Đã nạp tiền demo vào ví.");
+      setShowModal(false);
+      load();
+    }
     catch(e:any){toast.error(e.message);}finally{setPaying(false);}
   };
 
@@ -100,22 +122,33 @@ export function StudentTuition({ user }: { user: AppUser }) {
   return (<div className="p-4 space-y-4">
     <div><h1 className="text-2xl font-bold text-gray-900">Học phí</h1><p className="text-gray-500 mt-1">{latest?.maHK??"Học kỳ hiện tại"}</p></div>
 
+    <div className="flex items-center justify-between gap-4 flex-wrap bg-violet-50 border border-violet-200 rounded-xl p-5">
+      <div>
+        <p className="text-sm text-violet-700">Số dư ví học phí</p>
+        <p className="text-2xl font-bold text-violet-900">{fmtMoney(walletBalance)}</p>
+        <p className="text-xs text-violet-700 mt-1">Mỗi học phần sẽ trừ học phí khỏi ví khi đăng ký. Hủy trong thời gian cho phép sẽ được hoàn tiền; cần còn ít nhất 200đ sau đăng ký.</p>
+      </div>
+      <div className="flex gap-2">
+        <button onClick={load} className="flex items-center gap-2 border border-violet-300 text-violet-700 px-3 py-2.5 rounded-lg text-sm font-medium"><RefreshCw className="w-4 h-4"/>Làm mới số dư</button>
+        <button onClick={()=>{setPayAmount(500000);setShowModal(true);}} className="flex items-center gap-2 bg-violet-600 hover:bg-violet-700 text-white px-4 py-2.5 rounded-lg text-sm font-medium"><CreditCard className="w-4 h-4"/>Nạp tiền vào ví</button>
+      </div>
+    </div>
+
     {/* ── Cảnh báo nợ ── */}
-    {totalOwed>0&&<div className="flex items-center gap-3 bg-red-50 border border-red-200 rounded-xl p-4"><AlertTriangle className="w-5 h-5 text-red-500"/><p className="text-red-700 font-medium">Bạn đang nợ học phí. Không thể đăng ký học phần mới.</p></div>}
+    {totalOwed>0&&<div className="flex items-center gap-3 bg-amber-50 border border-amber-200 rounded-xl p-4"><AlertTriangle className="w-5 h-5 text-amber-600"/><p className="text-amber-800 font-medium">Bạn còn nợ {fmtMoney(totalOwed)}. Hệ thống đã tự động trừ số dư ví vào học phí; vui lòng nạp thêm nếu ví không đủ.</p></div>}
 
     {/* ── Số dư (hoàn lại) ── */}
-    {totalBalance>0&&<div className="flex items-center gap-3 bg-emerald-50 border border-emerald-200 rounded-xl p-4"><CheckCircle className="w-5 h-5 text-emerald-500"/><p className="text-emerald-700 font-medium">Bạn có <strong>{fmtMoney(totalBalance)}</strong> trong tài khoản (do đã đóng dư sau khi được miễn giảm).</p></div>}
+    {totalBalance>0&&<div className="flex items-center gap-3 bg-emerald-50 border border-emerald-200 rounded-xl p-4"><CheckCircle className="w-5 h-5 text-emerald-500"/><p className="text-emerald-700 font-medium">Bạn có <strong>{fmtMoney(totalBalance)}</strong> trong ví học phí, bao gồm các khoản được hoàn sau khi miễn giảm.</p></div>}
 
     {/* ── Summary cards ── */}
     <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-      {[{l:"Tổng học phí",v:fmtMoney(totalFee),c:"text-gray-900"},{l:"Giảm trừ",v:fmtMoney(tuitions.reduce((s,t)=>s+(t.giamTru??0),0)),c:"text-emerald-600"},{l:"Còn phải đóng",v:fmtMoney(totalOwed>0?totalOwed:0),c:"text-red-600"},{l:"Số dư",v:fmtMoney(totalBalance),c:"text-violet-600"}].map((x,i)=>(<div key={i} className="bg-white rounded-xl border p-4"><p className="text-xs text-gray-500 mb-1">{x.l}</p><p className={`text-lg font-bold ${x.c}`}>{x.v}</p></div>))}
+      {[{l:"Tổng học phí",v:fmtMoney(totalFee),c:"text-gray-900"},{l:"Giảm trừ",v:fmtMoney(tuitions.reduce((s,t)=>s+(t.giamTru??0),0)),c:"text-emerald-600"},{l:"Còn phải đóng",v:fmtMoney(totalOwed>0?totalOwed:0),c:"text-red-600"},{l:"Số dư ví",v:fmtMoney(totalBalance),c:"text-violet-600"}].map((x,i)=>(<div key={i} className="bg-white rounded-xl border p-4"><p className="text-xs text-gray-500 mb-1">{x.l}</p><p className={`text-lg font-bold ${x.c}`}>{x.v}</p></div>))}
     </div>
 
     {/* ── Trạng thái + Thanh toán ── */}
     <div className="flex items-center gap-3 flex-wrap">
       <span className="text-sm text-gray-600">Trạng thái:</span>{statusBadge(latest?.trangThai, latest?.soTinChi)}
       {latest?.dienChinhSach&&<span className="px-3 py-1 bg-violet-100 text-violet-700 rounded-full text-sm">{csLabel(latest.dienChinhSach)}</span>}
-      {latest?.trangThai!=="paid"&&<button onClick={()=>latest&&openPay(latest)} className="ml-auto flex items-center gap-2 bg-violet-600 text-white px-4 py-2 rounded-lg text-sm"><CreditCard className="w-4 h-4"/>Thanh toán ngay</button>}
     </div>
 
     {/* ── Khai báo hoàn cảnh ── */}
@@ -135,7 +168,7 @@ export function StudentTuition({ user }: { user: AppUser }) {
     {/* ── Lịch sử học phí ── */}
     <div className="bg-white rounded-xl border overflow-hidden">
       <div className="p-4 border-b"><h2 className="font-semibold">Lịch sử học phí</h2></div>
-      <table className="w-full text-sm"><thead className="bg-gray-50"><tr>{["Học kỳ","TC","Học phí","Giảm trừ","Chính sách","Phải đóng","Đã đóng","Số dư","Hạn","Trạng thái",""].map(h=><th key={h} className="px-3 py-2.5 text-left text-xs font-medium text-gray-500 uppercase">{h}</th>)}</tr></thead>
+      <table className="w-full text-sm"><thead className="bg-gray-50"><tr>{["Học kỳ","TC","Học phí","Giảm trừ","Chính sách","Phải đóng","Đã đóng","Số dư","Hạn","Trạng thái","Cập nhật"].map(h=><th key={h} className="px-3 py-2.5 text-left text-xs font-medium text-gray-500 uppercase">{h}</th>)}</tr></thead>
       <tbody className="divide-y divide-gray-100">
         {tuitions.length===0&&<tr><td colSpan={11} className="py-8 text-center text-gray-400">Chưa có dữ liệu</td></tr>}
         {tuitions.map((t,i)=>(<tr key={i} className={t.soTinChi===0?"":t.trangThai==="unpaid"?"bg-red-50":t.trangThai==="partial"?"bg-amber-50":""}>
@@ -143,25 +176,46 @@ export function StudentTuition({ user }: { user: AppUser }) {
           <td className="px-3 py-2.5">{fmtMoney(t.tongHocPhi)}</td><td className="px-3 py-2.5 text-emerald-600">-{fmtMoney(t.giamTru)}</td>
           <td className="px-3 py-2.5">{t.dienChinhSach?<span className="px-2 py-0.5 bg-violet-100 text-violet-700 rounded-full text-xs">{csLabel(t.dienChinhSach)}</span>:"—"}</td>
           <td className="px-3 py-2.5 font-medium">{fmtMoney(t.soTienPhaiDong)}</td><td className="px-3 py-2.5 text-emerald-600">{fmtMoney(t.soTienDaDong)}</td>
-          <td className="px-3 py-2.5">{t.soDu?<span className="text-violet-600 font-medium">{fmtMoney(t.soDu)}</span>:"—"}</td>
+          <td className="px-3 py-2.5"><span className={t.soDu&&t.soDu>0?"text-violet-600 font-medium":""}>{fmtMoney(t.soDu??0)}</span></td>
           <td className="px-3 py-2.5 whitespace-nowrap">{t.hanDong?new Date(t.hanDong).toLocaleDateString("vi-VN"):"—"}</td>
           <td className="px-3 py-2.5">{statusBadge(t.trangThai, t.soTinChi)}</td>
-          <td className="px-3 py-2.5">{t.trangThai!=="paid"&&<button onClick={()=>openPay(t)} className="text-violet-600 text-xs font-medium">Thanh toán</button>}</td>
+          <td className="px-3 py-2.5 whitespace-nowrap text-gray-500">{fmtDateTime(t.thoiGianCapNhat)}</td>
         </tr>))}
       </tbody></table>
     </div>
 
-    {/* ── Modal thanh toán ── */}
-    {showModal&&selected&&(<div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"><div className="bg-white rounded-2xl shadow-xl w-full max-w-md">
-      <div className="flex justify-between p-5 border-b"><h3 className="font-semibold">Thanh toán</h3><button onClick={()=>setShowModal(false)}><X className="w-5 h-5 text-gray-400"/></button></div>
-      <div className="p-5 space-y-4">
-        <div><label className="text-xs text-gray-500">Cần đóng</label><p className="text-xl font-bold text-red-600">{fmtMoney((selected.soTienPhaiDong??0)-(selected.soTienDaDong??0))}</p></div>
-        <div><label className="block text-sm font-medium mb-1">Số tiền (đ)</label><input type="number" value={payAmount} onChange={e=>setPayAmount(Number(e.target.value))} className="w-full border rounded-lg px-3 py-2 text-sm"/></div>
-        <div><label className="block text-sm font-medium mb-2">Phương thức</label><div className="space-y-2">
-          {[{val:"vnpay",l:"VNPay"},{val:"momo",l:"MoMo"},{val:"bank",l:"Chuyển khoản"}].map(m=><label key={m.val} className={`flex items-center gap-3 p-3 rounded-lg border cursor-pointer ${payMethod===m.val?"border-violet-500 bg-violet-50":""}`}><input type="radio" checked={payMethod===m.val} onChange={()=>setPayMethod(m.val)} className="accent-violet-600"/><CreditCard className="w-5 h-5"/><span className="text-sm">{m.l}</span></label>)}
-        </div></div>
+    <div className="bg-white rounded-xl border overflow-hidden">
+      <div className="p-4 border-b"><h2 className="font-semibold">Lịch sử giao dịch ví</h2></div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm"><thead className="bg-gray-50"><tr>{["Thời gian","Nội dung","Học kỳ","Mã học phần","Số tiền"].map(h=><th key={h} className="px-3 py-2.5 text-left text-xs font-medium text-gray-500 uppercase">{h}</th>)}</tr></thead>
+          <tbody className="divide-y divide-gray-100">
+            {walletTransactions.length===0&&<tr><td colSpan={5} className="py-8 text-center text-gray-400">Chưa có giao dịch ví</td></tr>}
+            {walletTransactions.map(transaction=>{
+              const isCredit=["DEMO_TOPUP","COURSE_REFUND","SUBSIDY_REFUND","LEGACY_MIGRATION"].includes(transaction.type);
+              return <tr key={transaction.id}>
+                <td className="px-3 py-2.5 whitespace-nowrap">{fmtDateTime(transaction.createdAt)}</td>
+                <td className="px-3 py-2.5">{walletTransactionLabel(transaction.type)}</td>
+                <td className="px-3 py-2.5">{transaction.maHK??"—"}</td>
+                <td className="px-3 py-2.5">{transaction.maLHP??"—"}</td>
+                <td className={`px-3 py-2.5 font-medium ${isCredit?"text-emerald-600":"text-red-600"}`}>{isCredit?"+":"−"}{fmtMoney(transaction.amount)}</td>
+              </tr>;
+            })}
+          </tbody>
+        </table>
       </div>
-      <div className="flex gap-3 p-5 border-t"><button onClick={()=>setShowModal(false)} className="flex-1 border py-2 rounded-lg text-sm">Hủy</button><button onClick={handlePay} disabled={paying} className="flex-1 bg-violet-600 text-white py-2 rounded-lg text-sm font-medium">{paying?"Đang xử lý...":"Xác nhận"}</button></div>
+    </div>
+
+    {/* ── Modal thanh toán ── */}
+    {showModal&&(<div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"><div className="bg-white rounded-2xl shadow-xl w-full max-w-md">
+      <div className="flex justify-between p-5 border-b"><h3 className="font-semibold">Nạp tiền vào ví</h3><button onClick={()=>setShowModal(false)}><X className="w-5 h-5 text-gray-400"/></button></div>
+      <div className="p-5 space-y-4">
+        <div><label className="block text-sm font-medium mb-1">Số tiền nạp (đ)</label><input type="number" min="1" step="1" value={payAmount} onChange={e=>setPayAmount(Number(e.target.value))} className="w-full border rounded-lg px-3 py-2 text-sm"/></div>
+        <div className="flex items-center gap-3 p-3 rounded-lg border border-violet-300 bg-violet-50 text-violet-800">
+          <CreditCard className="w-5 h-5"/><span className="text-sm font-medium">Nạp tiền vào ví</span>
+        </div>
+        <p className="text-xs text-gray-500">Đây là thao tác demo: số dư ví được cập nhật ngay, không kết nối cổng thanh toán và không phát sinh giao dịch thật.</p>
+      </div>
+      <div className="flex gap-3 p-5 border-t"><button onClick={()=>setShowModal(false)} className="flex-1 border py-2 rounded-lg text-sm">Hủy</button><button onClick={handlePay} disabled={paying} className="flex-1 bg-violet-600 text-white py-2 rounded-lg text-sm font-medium">{paying?"Đang xử lý...":"Nạp tiền"}</button></div>
     </div></div>)}
 
     {/* ── Modal nộp đơn miễn giảm ── */}
@@ -197,9 +251,7 @@ export function TrainingTuitionManagement() {
   const [tuitions,setTuitions]=useState<TuitionDTO[]>([]);
   const [policies,setPolicies]=useState<SubsidyPolicyDTO[]>([]);
   const [loading,setLoading]=useState(false);
-  const [generating,setGenerating]=useState(false);
   const [search,setSearch]=useState("");
-  const [editItem,setEditItem]=useState<TuitionDTO|null>(null);
   const [page,setPage]=useState(0);
   const PAGE_SIZE=15;
   const [subApps,setSubApps]=useState<SubsidyApplicationDTO[]>([]);
@@ -212,13 +264,9 @@ export function TrainingTuitionManagement() {
 
   const loadSubApps=async()=>{setSubLoading(true);try{const d=await subsidyApplicationAPI.getAll();setSubApps(Array.isArray(d)?d:[]);}catch(e){console.error(e);}finally{setSubLoading(false);}};
 
-  const loadData=async()=>{setLoading(true);try{const d=await tuitionAPI.getBySemester(semFilter);setTuitions(Array.isArray(d)?d:[]);}catch(e){console.error(e);}finally{setLoading(false);}};
+  const loadData=async()=>{setLoading(true);try{const d=await tuitionAPI.synchronizeForSemester(semFilter);setTuitions(Array.isArray(d)?d:[]);}catch(e){console.error(e);toast.error(e instanceof Error?e.message:"Không thể đồng bộ học phí");}finally{setLoading(false);}};
 
-  const handleGenerate=async()=>{if(!confirm(`Tạo học phí cho học kỳ ${semFilter}?`))return;setGenerating(true);try{const r=await tuitionAPI.generateForSemester(semFilter);setTuitions(Array.isArray(r)?r:[]);toast.success(`Đã tạo ${Array.isArray(r)?r.length:0} hóa đơn!`);}catch(e:any){toast.error(e.message);}finally{setGenerating(false);}};
-
-  const handleEdit=async()=>{if(!editItem?.id)return;try{await tuitionAPI.update(editItem.id,{giamTru:editItem.giamTru,hanDong:editItem.hanDong,ghiChu:editItem.ghiChu});toast.success("Đã cập nhật");setEditItem(null);loadData();}catch(e:any){toast.error(e.message);}};
-
-  const handleApproveSub=async(id:number)=>{if(!confirm("Duyệt đơn này? Học phí sẽ tự động giảm trừ."))return;try{await subsidyApplicationAPI.approve(id);toast.success("Đã duyệt & áp dụng giảm trừ!");loadSubApps();loadData();}catch(e:any){toast.error(e.message);}};
+  const handleApproveSub=async(id:number)=>{if(!confirm("Duyệt đơn này? Học phí sẽ được cập nhật và khoản đã đóng dư sẽ hoàn vào ví học phí."))return;try{const result=await subsidyApplicationAPI.approve(id);toast.success(`Đã duyệt, hoàn ${fmtMoney(result.refundedAmount??0)} vào ví học phí.`);await Promise.all([loadSubApps(),loadData()]);}catch(e:any){toast.error(e.message);}};
   const handleRejectSub=async(id:number)=>{const lyDo=prompt("Lý do từ chối:");if(lyDo===null)return;try{await subsidyApplicationAPI.reject(id,lyDo||"");toast.success("Đã từ chối");loadSubApps();}catch(e:any){toast.error(e.message);}};
 
   const filtered=tuitions.filter(t=>!search||(t.maSV??"").toLowerCase().includes(search.toLowerCase())||(t.hoTen??"").toLowerCase().includes(search.toLowerCase()));
@@ -229,11 +277,10 @@ export function TrainingTuitionManagement() {
 
   return (<div className="p-4 space-y-4">
     <div className="flex items-center justify-between">
-      <div><h1 className="text-2xl font-bold text-gray-900">Quản lý Học phí</h1><p className="text-gray-500 text-sm mt-1">Theo dõi và quản lý học phí sinh viên</p></div>
+      <div><h1 className="text-2xl font-bold text-gray-900">Quản lý Học phí</h1><p className="text-gray-500 text-sm mt-1">Theo dõi học phí; dữ liệu tự đồng bộ theo đăng ký và cấu hình học phí</p></div>
       <div className="flex gap-2">
         <select value={semFilter} onChange={e=>{setSemFilter(e.target.value);setPage(0);}} className="border rounded-lg px-3 py-2 text-sm">{[...semesters].reverse().map(s=><option key={s.id} value={s.code}>{s.name}</option>)}</select>
         <button onClick={()=>toast.info("Đang phát triển")} className="flex items-center gap-2 border text-gray-700 px-4 py-2 rounded-lg text-sm"><Download className="w-4 h-4"/>Xuất Excel</button>
-        <button onClick={handleGenerate} disabled={generating} className="flex items-center gap-2 bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white px-4 py-2 rounded-lg text-sm font-medium"><RefreshCw className={`w-4 h-4 ${generating?"animate-spin":""}`}/>{generating?"Đang tạo...":"Tạo học phí"}</button>
       </div>
     </div>
     <div className="grid grid-cols-3 md:grid-cols-6 gap-3">
@@ -243,16 +290,15 @@ export function TrainingTuitionManagement() {
     <div className="relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400"/><input value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}} placeholder="Tìm mã SV, họ tên..." className="w-full pl-10 pr-4 py-2 border rounded-lg text-sm"/></div>
     <div className="bg-white rounded-xl border overflow-hidden">
       {loading?<Spinner/>:<>
-        <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="bg-gray-50"><tr>{["Mã SV","Họ tên","Lớp","TC","Học phí","Giảm trừ","Chính sách","Phải đóng","Đã đóng","Hạn","Trạng thái",""].map(h=><th key={h} className="px-3 py-2.5 text-left text-xs font-medium text-gray-500 uppercase whitespace-nowrap">{h}</th>)}</tr></thead>
+        <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="bg-gray-50"><tr>{["Mã SV","Họ tên","Lớp","TC","Học phí","Giảm trừ","Chính sách","Phải đóng","Đã đóng","Hạn","Trạng thái"].map(h=><th key={h} className="px-3 py-2.5 text-left text-xs font-medium text-gray-500 uppercase whitespace-nowrap">{h}</th>)}</tr></thead>
         <tbody className="divide-y divide-gray-100">
-          {paged.length===0&&<tr><td colSpan={12} className="py-8 text-center text-gray-400">Chưa có dữ liệu. Nhấn "Tạo học phí" để tính toán.</td></tr>}
+          {paged.length===0&&<tr><td colSpan={11} className="py-8 text-center text-gray-400">Chưa có dữ liệu học phí cho học kỳ này.</td></tr>}
           {paged.map(t=>{const pol=policies.find(p=>p.dienChinhSach===t.dienChinhSach&&p.active);return(<tr key={t.id} className={t.soTinChi===0?"":t.trangThai==="unpaid"?"bg-red-50":t.trangThai==="partial"?"bg-amber-50":""}>
             <td className="px-3 py-2.5 font-mono text-xs">{t.maSV}</td><td className="px-3 py-2.5 font-medium">{t.hoTen??"—"}</td><td className="px-3 py-2.5 text-gray-500">{t.maLop??"—"}</td>
             <td className="px-3 py-2.5 font-semibold">{t.soTinChi}</td><td className="px-3 py-2.5">{fmtMoney(t.tongHocPhi)}</td><td className="px-3 py-2.5 text-emerald-600">-{fmtMoney(t.giamTru)}</td>
             <td className="px-3 py-2.5">{pol?<span className="px-2 py-0.5 bg-violet-100 text-violet-700 rounded-full text-xs">{csLabel(t.dienChinhSach)} ({pol.mucGiam}%)</span>:<span className="text-gray-400">—</span>}</td>
             <td className="px-3 py-2.5 font-medium">{fmtMoney(t.soTienPhaiDong)}</td><td className="px-3 py-2.5 text-emerald-600">{fmtMoney(t.soTienDaDong)}</td>
             <td className="px-3 py-2.5 whitespace-nowrap">{t.hanDong?new Date(t.hanDong).toLocaleDateString("vi-VN"):"—"}</td><td className="px-3 py-2.5">{statusBadge(t.trangThai, t.soTinChi)}</td>
-            <td className="px-3 py-2.5"><button onClick={()=>setEditItem({...t})} className="text-violet-600"><Edit2 className="w-4 h-4"/></button></td>
           </tr>);})}
         </tbody></table></div>
         {totalPages>1&&<div className="flex justify-between px-4 py-3 border-t"><span className="text-sm text-gray-500">{page*PAGE_SIZE+1}–{Math.min((page+1)*PAGE_SIZE,filtered.length)} / {filtered.length}</span><div className="flex gap-1"><button disabled={page===0} onClick={()=>setPage(p=>p-1)} className="p-2 rounded hover:bg-gray-100 disabled:opacity-40"><ChevronLeft className="w-4 h-4"/></button>{Array.from({length:Math.min(totalPages,5)},(_,i)=><button key={i} onClick={()=>setPage(i)} className={`px-3 py-1 rounded text-sm ${page===i?"bg-violet-600 text-white":"hover:bg-gray-100"}`}>{i+1}</button>)}<button disabled={page>=totalPages-1} onClick={()=>setPage(p=>p+1)} className="p-2 rounded hover:bg-gray-100 disabled:opacity-40"><ChevronRight className="w-4 h-4"/></button></div></div>}
@@ -332,15 +378,6 @@ export function TrainingTuitionManagement() {
       <div className="flex p-5 border-t"><button onClick={()=>setDetailApp(null)} className="w-full border border-gray-300 hover:bg-gray-50 py-2.5 rounded-lg text-sm font-medium">Đóng</button></div>
     </div></div>}
 
-    {editItem&&<div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"><div className="bg-white rounded-2xl shadow-xl w-full max-w-md">
-      <div className="flex justify-between p-5 border-b"><h3 className="font-semibold">Chỉnh sửa — {editItem.maSV}</h3><button onClick={()=>setEditItem(null)}><X className="w-5 h-5 text-gray-400"/></button></div>
-      <div className="p-5 space-y-4">
-        <div><label className="block text-sm font-medium mb-1">Giảm trừ (đ)</label><input type="number" value={editItem.giamTru??0} onChange={e=>setEditItem(it=>it?{...it,giamTru:Number(e.target.value)}:it)} className="w-full border rounded-lg px-3 py-2 text-sm"/></div>
-        <div><label className="block text-sm font-medium mb-1">Hạn đóng</label><input type="date" value={typeof editItem.hanDong==="string"?editItem.hanDong.slice(0,10):""} onChange={e=>setEditItem(it=>it?{...it,hanDong:e.target.value}:it)} className="w-full border rounded-lg px-3 py-2 text-sm"/></div>
-        <div><label className="block text-sm font-medium mb-1">Ghi chú</label><input value={editItem.ghiChu??""} onChange={e=>setEditItem(it=>it?{...it,ghiChu:e.target.value}:it)} className="w-full border rounded-lg px-3 py-2 text-sm"/></div>
-      </div>
-      <div className="flex gap-3 p-5 border-t"><button onClick={()=>setEditItem(null)} className="flex-1 border py-2 rounded-lg text-sm">Hủy</button><button onClick={handleEdit} className="flex-1 bg-violet-600 text-white py-2 rounded-lg text-sm font-medium">Lưu</button></div>
-    </div></div>}
   </div>);
 }
 
@@ -352,7 +389,7 @@ export function SubsidyReview() {
   const load=()=>{setLoading(true);subsidyApplicationAPI.getPending().then(d=>setApps(Array.isArray(d)?d:[])).catch(()=>toast.error("Không tải được")).finally(()=>setLoading(false));};
   useEffect(()=>{load();},[]);
 
-  const handleApprove=async(id:number)=>{if(!confirm("Duyệt đơn này? Học phí sẽ được tự động giảm trừ."))return;try{await subsidyApplicationAPI.approve(id);toast.success("Đã duyệt & áp dụng giảm trừ!");load();}catch(e:any){toast.error(e.message);}};
+  const handleApprove=async(id:number)=>{if(!confirm("Duyệt đơn này? Học phí sẽ được cập nhật và khoản đã đóng dư sẽ hoàn vào ví học phí."))return;try{const result=await subsidyApplicationAPI.approve(id);toast.success(`Đã duyệt, hoàn ${fmtMoney(result.refundedAmount??0)} vào ví học phí.`);load();}catch(e:any){toast.error(e.message);}};
   const handleReject=async(id:number)=>{const lydo=prompt("Lý do từ chối:");if(lydo===null)return;try{await subsidyApplicationAPI.reject(id,lydo||"");toast.success("Đã từ chối");load();}catch(e:any){toast.error(e.message);}};
 
   return (<div className="p-4 space-y-4">

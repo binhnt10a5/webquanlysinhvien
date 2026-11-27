@@ -1,0 +1,9 @@
+TAI LIEU HOC PHAN - IT202
+Lap trinh huong doi tuong
+
+Chu de tham khao:
+- Lop, doi tuong, dong goi va truu tuong.
+- Ke thua, da hinh va interface.
+- Thiet ke module de de kiem thu va bao tri.
+
+Tai lieu tham khao cua hoc phan.

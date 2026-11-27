@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { GraduationCap, Eye, EyeOff, Shield, BookOpen, Users, UserCheck, School, RefreshCw } from "lucide-react";
+import { GraduationCap, Eye, EyeOff, Shield, BookOpen, Users, UserCheck, School } from "lucide-react";
 import { toast } from "sonner";
 import { authAPI, saveAuth, mapRole, type AppUser, type AppRole } from "./services/api";
 
@@ -18,7 +18,6 @@ export function Login({ onLogin }: Props) {
   const [password, setPassword] = useState("");
   const [showPwd, setShowPwd] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [initing, setIniting] = useState(false);
 
   const doLogin = async (u: string, p: string) => {
     setLoading(true);
@@ -54,22 +53,6 @@ export function Login({ onLogin }: Props) {
     doLogin(username.trim(), password);
   };
 
-  const handleInitDemo = async () => {
-    setIniting(true);
-    try {
-      const r = await authAPI.initDemo();
-      if (r?.data) {
-        toast.success(r.message ?? "Đã khởi tạo dữ liệu demo");
-      } else {
-        toast.info(r?.message ?? "Dữ liệu demo đã tồn tại");
-      }
-    } catch {
-      toast.error("Không thể kết nối backend. Hãy đảm bảo Spring Boot đang chạy trên cổng 8080.");
-    } finally {
-      setIniting(false);
-    }
-  };
-
   return (
     <div className="min-h-screen bg-gradient-to-br from-violet-950 via-indigo-950 to-slate-950 flex">
       {/* Left panel */}
@@ -103,22 +86,6 @@ export function Login({ onLogin }: Props) {
           ))}
         </div>
 
-        {/* Init demo button */}
-        <div className="border border-white/10 rounded-xl p-4 bg-white/5">
-          <p style={{ fontSize: "11px", fontWeight: 600 }} className="text-violet-300 mb-1">⚡ Khởi tạo lần đầu</p>
-          <p style={{ fontSize: "11px" }} className="text-slate-400 mb-3">
-            Nếu DB chưa có dữ liệu, bấm nút bên dưới để tạo 5 tài khoản test + học kỳ hiện tại.
-          </p>
-          <button
-            onClick={handleInitDemo}
-            disabled={initing}
-            className="flex items-center gap-2 px-3 py-1.5 bg-violet-600/40 hover:bg-violet-600/60 border border-violet-500/40 text-violet-200 rounded-lg transition-all disabled:opacity-50"
-            style={{ fontSize: "12px", fontWeight: 500 }}
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${initing ? "animate-spin" : ""}`} />
-            {initing ? "Đang khởi tạo..." : "Seed dữ liệu demo vào DB"}
-          </button>
-        </div>
       </div>
 
       {/* Right panel */}
@@ -215,15 +182,6 @@ export function Login({ onLogin }: Props) {
             </div>
           </div>
 
-          {/* Mobile init button */}
-          <div className="lg:hidden flex justify-center">
-            <button onClick={handleInitDemo} disabled={initing}
-              className="flex items-center gap-2 px-3 py-1.5 bg-violet-600/30 hover:bg-violet-600/50 border border-violet-500/30 text-violet-300 rounded-lg transition-all disabled:opacity-50"
-              style={{ fontSize: "11px" }}>
-              <RefreshCw className={`w-3 h-3 ${initing ? "animate-spin" : ""}`} />
-              {initing ? "Đang seed..." : "Seed dữ liệu demo"}
-            </button>
-          </div>
         </div>
       </div>
     </div>

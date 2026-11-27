@@ -1,0 +1,9 @@
+TAI LIEU HOC PHAN - IT001
+Nhap mon Cong nghe thong tin
+
+Chu de tham khao:
+- Tong quan phan cung, phan mem, mang va du lieu.
+- Quy trinh giai quyet van de bang cong cu so.
+- Dao duc, quyen rieng tu va an toan trong moi truong so.
+
+Tai lieu tham khao cua hoc phan.

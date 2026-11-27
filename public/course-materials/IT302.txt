@@ -1,0 +1,9 @@
+TAI LIEU HOC PHAN - IT302
+Mang may tinh
+
+Chu de tham khao:
+- Mo hinh phan tang va giao thuc ket noi.
+- Dia chi IP, dinh tuyen va cac dich vu mang.
+- Cong cu kiem tra ket noi va nguyen tac bao mat mang.
+
+Tai lieu tham khao cua hoc phan.

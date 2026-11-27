@@ -1,0 +1,10 @@
+com\edusms\controller\RegistrationControllerTest.class
+com\edusms\service\VnpayPaymentServiceTest.class
+com\edusms\controller\AssignmentControllerTest.class
+com\edusms\service\WalletServiceTest.class
+com\edusms\controller\ClassSectionControllerTest.class
+com\edusms\service\TuitionServiceTest.class
+com\edusms\config\DataInitializerTest.class
+com\edusms\controller\TuitionControllerTest.class
+com\edusms\controller\VnpayPaymentControllerTest.class
+com\edusms\controller\ScheduleControllerTest.class

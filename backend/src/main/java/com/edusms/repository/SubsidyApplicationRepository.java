@@ -8,5 +8,6 @@ public interface SubsidyApplicationRepository extends JpaRepository<SubsidyAppli
     List<SubsidyApplication> findByMaSVOrderByNgayNopDesc(String maSV);
     List<SubsidyApplication> findByTrangThaiOrderByNgayNopAsc(String trangThai);
     List<SubsidyApplication> findByMaSVAndTrangThai(String maSV, String trangThai);
+    List<SubsidyApplication> findByMaSVAndTrangThaiOrderByNgayDuyetDesc(String maSV, String trangThai);
     List<SubsidyApplication> findAllByOrderByNgayNopDesc();
 }

@@ -1,0 +1,9 @@
+TAI LIEU HOC PHAN - CS002
+Toan cao cap
+
+Chu de tham khao:
+- Ham so, gioi han va phep tinh vi phan.
+- Tich phan mot bien va mot so ung dung.
+- Ma tran, dinh thuc va he phuong trinh tuyen tinh.
+
+Tai lieu tham khao cua hoc phan.

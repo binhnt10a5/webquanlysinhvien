@@ -1,0 +1,9 @@
+TAI LIEU HOC PHAN - IT303
+Cong nghe phan mem
+
+Chu de tham khao:
+- Thu thap yeu cau va mo hinh hoa he thong.
+- Thiet ke, kiem thu va quan ly phien ban phan mem.
+- Lap ke hoach va danh gia chat luong san pham.
+
+Tai lieu tham khao cua hoc phan.

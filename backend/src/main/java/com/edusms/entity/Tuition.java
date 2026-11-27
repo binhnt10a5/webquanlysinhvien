@@ -17,6 +17,8 @@ public class Tuition {
     private BigDecimal giamTru;
     private BigDecimal soTienPhaiDong;
     private BigDecimal soTienDaDong;
+    @Column(name = "so_tien_da_dong_trong_vi", precision = 19, scale = 0)
+    private BigDecimal soTienDaDongTrongVi;
 
     @Column(name = "so_du")
     @Builder.Default

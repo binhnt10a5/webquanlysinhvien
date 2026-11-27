@@ -11,6 +11,15 @@ export const BASE_URL =
 
 export function getToken(): string | null { return localStorage.getItem("auth_token"); }
 
+let sessionExpirationSignaled = false;
+
+export function expireSession() {
+  clearAuth();
+  if (sessionExpirationSignaled) return;
+  sessionExpirationSignaled = true;
+  window.dispatchEvent(new Event("auth:expired"));
+}
+
 function buildHeaders(): HeadersInit {
   const token = getToken();
   const h: Record<string, string> = { "Content-Type": "application/json" };
@@ -18,18 +27,9 @@ function buildHeaders(): HeadersInit {
   return h;
 }
 
-async function handleResponse<T>(res: Response): Promise<T> {
-  // 401 → hết hạn token → redirect về login
-  if (res.status === 401) {
-    localStorage.removeItem("auth_token");
-    localStorage.removeItem("auth_user");
-    // Chỉ redirect nếu KHÔNG phải lỗi từ Spring Security mặc định
-    // (tránh redirect khi lỗi 500 của Spring bị hiểu nhầm thành 401)
-    if (!window.location.pathname || window.location.pathname === "/") {
-      // đã ở trang login rồi thì không redirect nữa
-    } else {
-      window.location.href = "/";
-    }
+async function handleResponse<T>(res: Response, isLoginRequest = false): Promise<T> {
+  if (res.status === 401 && !isLoginRequest) {
+    expireSession();
     throw new Error("Phiên đăng nhập hết hạn");
   }
   if (res.status === 403) {
@@ -61,7 +61,7 @@ async function handleResponse<T>(res: Response): Promise<T> {
 
 function req<T>(path: string, init: RequestInit): Promise<T> {
   return fetch(`${BASE_URL}${path}`, { ...init, headers: buildHeaders() })
-    .then(r => handleResponse<T>(r))
+    .then(r => handleResponse<T>(r, path === "/auth/login"))
     .catch((e: any) => {
       // Nếu là network error (backend không chạy, CORS, ...)
       if (e instanceof TypeError && e.message === "Failed to fetch") {
@@ -145,10 +145,6 @@ export const authAPI = {
   changePassword: (oldPassword: string, newPassword: string) =>
     http.post<void>("/auth/change-password", { oldPassword, newPassword }),
   me: () => http.get<MeResp>("/auth/me"),
-  /** Seed 5 tài khoản demo vào DB (gọi một lần khi khởi tạo) */
-  initDemo: () =>
-    fetch(`${BASE_URL}/auth/init-demo`, { method: "POST", headers: { "Content-Type": "application/json" } })
-      .then(r => r.json()),
 };
 
 // ─── 2. DASHBOARD ─────────────────────────────────────────────────────────────
@@ -316,7 +312,7 @@ export interface ClassSectionDTO {
 }
 
 export const classSectionAPI = {
-  getAll:  (p: { maHK?: string; maGV?: string } = {}) =>
+  getAll:  (p: { maHK?: string; maGV?: string; khoaHoc?: number } = {}) =>
     http.get<ClassSectionDTO[]>(`/class-sections${qs(p)}`),
   getById: (id: string) => http.get<ClassSectionDTO>(`/class-sections/${id}`),
   create:  (data: ClassSectionDTO) => http.post<ClassSectionDTO>("/class-sections", data),
@@ -388,7 +384,8 @@ export const scheduleAPI = {
   updateExam:    (id: number, data: Partial<ExamScheduleDTO>) =>
     http.put<ExamScheduleDTO>(`/schedule/exams/${id}`, data),
   deleteExam:    (id: number) => http.delete<void>(`/schedule/exams/${id}`),
-  getMySchedule: () => http.get<ScheduleSessionDTO[]>("/schedule/my-schedule"),
+  getMySchedule: (semester?: string) =>
+    http.get<ScheduleSessionDTO[]>(`/schedule/my-schedule${semester ? `?semester=${encodeURIComponent(semester)}` : ""}`),
   getMyExams:    () => http.get<ExamScheduleDTO[]>("/schedule/my-exams"),
   autoSchedule:  (data: { maHK: string; maNganh?: string; facultyId?: number; khoaHoc?: number; courseCodes: string[]; siSoToiDa?: number }) =>
     http.post<any>("/schedule/ai-auto", data),
@@ -415,14 +412,17 @@ export const semesterAPI = {
 // ─── 12. REGISTRATION ─────────────────────────────────────────────────────────
 
 export interface RegistrationDTO {
-  id?: number; maSV?: string; maLHP?: string; ngayDangKy?: string;
+  id?: number; maSV?: string; maLHP?: string; maHK?: string; ngayDangKy?: string;
 }
 
 export const registrationAPI = {
   getByStudent: (maSV: string)  => http.get<RegistrationDTO[]>(`/registrations/student/${maSV}`),
   getByClass:   (maLHP: string) => http.get<RegistrationDTO[]>(`/registrations/class/${maLHP}`),
   getMy:        () => http.get<RegistrationDTO[]>("/registrations/my"),
-  register:     (maSV: string, maLHP: string) => http.post<RegistrationDTO>("/registrations", { maSV, maLHP }),
+  getFee:       (maLHP: string) => http.get<{ maLHP: string; soTien: number; soDuToiThieuSauDangKy: number }>(`/registrations/fee/${encodeURIComponent(maLHP)}`),
+  register:     (maLHP: string) => http.post<RegistrationDTO>("/registrations", { maLHP }),
+  registerOnBehalf: (maSV: string, maLHP: string) =>
+    http.post<RegistrationDTO>("/registrations/on-behalf", { maSV, maLHP }),
   cancel:       (id: number) => http.delete<void>(`/registrations/${id}`),
 };
 
@@ -470,10 +470,41 @@ export interface TuitionDTO {
   hoTen?: string; dienChinhSach?: string; maLop?: string;
 }
 
+export interface VnpayPaymentStatusDTO {
+  orderId: string;
+  maHK?: string;
+  amount: number;
+  status: "PENDING" | "PAID" | "FAILED" | "EXPIRED";
+  purpose?: "TUITION" | "WALLET_TOPUP";
+}
+
+export interface StudentWalletDTO {
+  maSV: string;
+  balance: number;
+  recentTransactions?: Array<{
+    id: number;
+    type: string;
+    amount: number;
+    maHK?: string;
+    maLHP?: string;
+    createdAt: string;
+  }>;
+}
+
+export const walletAPI = {
+  getMy: () => http.get<StudentWalletDTO>("/wallet/my"),
+  settleOutstanding: () =>
+    http.post<{ amountApplied: number; balance: number; remainingDebt: number }>("/wallet/settle-outstanding", {}),
+  topUpDemo: (data: { soTien: number }) =>
+    http.post<{ mode: "demo"; amount: number; balance: number }>("/wallet/top-up", data),
+};
+
 export const tuitionAPI = {
   getMy:          () => http.get<TuitionDTO[]>("/tuition/my"),
   getMyBySemester:(maHK: string) => http.get<TuitionDTO>(`/tuition/my/${maHK}`),
-  pay:            (data: { maHK: string; soTien: number; phuongThuc?: string }) =>
+  getVnpayPaymentStatus: (orderId: string) =>
+    http.get<VnpayPaymentStatusDTO>(`/tuition/vnpay/status/${encodeURIComponent(orderId)}`),
+  pay:            (data: { maHK: string; soTien: number; phuongThuc?: string; maSV?: string }) =>
     http.post<TuitionDTO>("/tuition/pay", data),
   getBySemester:  (maHK: string) => http.get<TuitionDTO[]>(`/tuition/semester/${maHK}`),
   create:         (data: Partial<TuitionDTO>) => http.post<TuitionDTO>("/tuition", data),
@@ -481,6 +512,7 @@ export const tuitionAPI = {
   update:         (id: number, data: Partial<TuitionDTO>) => http.put<TuitionDTO>(`/tuition/${id}`, data),
   delete:         (id: number) => http.delete<void>(`/tuition/${id}`),
   generateForSemester: (maHK: string) => http.post<TuitionDTO[]>(`/tuition/generate/${maHK}`),
+  synchronizeForSemester: (maHK: string) => http.post<TuitionDTO[]>(`/tuition/synchronize/${maHK}`),
 };
 
 // ─── 15B. TUITION CONFIG (Cấu hình học phí theo khoa) ───────────────────────
@@ -535,7 +567,7 @@ export const subsidyApplicationAPI = {
   getMy:    () => http.get<SubsidyApplicationDTO[]>("/subsidy/my"),
   getPending: () => http.get<SubsidyApplicationDTO[]>("/subsidy/pending"),
   getAll:    () => http.get<SubsidyApplicationDTO[]>("/subsidy/all"),
-  approve:  (id: number) => http.post<{ message: string; appliedTo: number }>(`/subsidy/${id}/approve`),
+  approve:  (id: number) => http.post<{ message: string; appliedTo: number; refundedAmount: number }>(`/subsidy/${id}/approve`),
   reject:   (id: number, ghiChu?: string) => http.post<{ message: string }>(`/subsidy/${id}/reject`, { ghiChu }),
 };
 
@@ -685,6 +717,7 @@ export const auditLogAPI = {
 // ─── Auth helpers ─────────────────────────────────────────────────────────────
 
 export function saveAuth(token: string, user: Omit<AppUser, "token">) {
+  sessionExpirationSignaled = false;
   localStorage.setItem("auth_token", token);
   localStorage.setItem("auth_user", JSON.stringify(user));
 }

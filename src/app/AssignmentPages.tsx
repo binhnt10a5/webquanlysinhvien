@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { AppUser, classSectionAPI, ClassSectionDTO, registrationAPI, RegistrationDTO, BASE_URL, getToken } from "./services/api";
+import { AppUser, classSectionAPI, ClassSectionDTO, registrationAPI, RegistrationDTO, semesterAPI, BASE_URL, getToken, expireSession } from "./services/api";
 import {
   BookOpen, Plus, Edit2, Trash2, X, ChevronLeft, ChevronRight,
   Clock, CheckCircle2, AlertCircle, Award, Send, Eye, Star
@@ -14,7 +14,7 @@ function buildHeaders(): HeadersInit {
   return h;
 }
 async function handleResp<T>(res: Response): Promise<T> {
-  if (res.status === 401) { localStorage.removeItem("auth_token"); window.location.href = "/"; throw new Error("Hết phiên"); }
+  if (res.status === 401) { expireSession(); throw new Error("Phiên đăng nhập hết hạn"); }
   if (!res.ok) { const e = await res.json().catch(() => ({ message: `Lỗi ${res.status}` })); throw new Error(e.message ?? "Lỗi server"); }
   if (res.status === 204) return undefined as T;
   const b = await res.json();
@@ -513,6 +513,8 @@ type AssignFilter = "all" | "pending" | "submitted" | "overdue";
 
 interface EnrichedAssignment extends AssignmentDTO {
   maLHP: string;
+  maHK: string;
+  isArchived: boolean;
   submission?: SubmissionDTO;
 }
 
@@ -521,6 +523,7 @@ export function StudentAssignments({ user: _ }: { user: AppUser }) {
   const [mySubmissions, setMySubmissions] = useState<SubmissionDTO[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<AssignFilter>("all");
+  const [showHistory, setShowHistory] = useState(false);
   const [submitModal, setSubmitModal] = useState<EnrichedAssignment | null>(null);
   const [viewModal, setViewModal] = useState<EnrichedAssignment | null>(null);
   const [submitForm, setSubmitForm] = useState({ fileUrl: "", nhanXetCuaSV: "" });
@@ -529,21 +532,29 @@ export function StudentAssignments({ user: _ }: { user: AppUser }) {
   useEffect(() => {
     const fetchAll = async () => {
       try {
-        const [regs, subs] = await Promise.all([
+        const [regs, subs, semesters] = await Promise.all([
           registrationAPI.getMy(),
           http.get<SubmissionDTO[]>("/assignments/my-submissions").catch(() => [] as SubmissionDTO[]),
+          semesterAPI.getAll(),
         ]);
         setMySubmissions(subs);
+        const currentSemesterCode = semesters.find(semester => semester.current)?.code;
 
         const results = await Promise.allSettled(
-          regs.filter(r => r.maLHP).map(r => http.get<AssignmentDTO[]>(`/assignments/section/${r.maLHP}`).then(list => ({ list, maLHP: r.maLHP! })))
+          regs.filter(r => r.maLHP && r.maHK).map(r => http.get<AssignmentDTO[]>(`/assignments/section/${r.maLHP}`).then(list => ({ list, maLHP: r.maLHP!, maHK: r.maHK! })))
         );
 
         const all: EnrichedAssignment[] = [];
         for (const res of results) {
           if (res.status === "fulfilled") {
             for (const a of res.value.list) {
-              all.push({ ...a, maLHP: res.value.maLHP, submission: subs.find(s => s.assignmentId === a.id) });
+              all.push({
+                ...a,
+                maLHP: res.value.maLHP,
+                maHK: res.value.maHK,
+                isArchived: res.value.maHK !== currentSemesterCode,
+                submission: subs.find(s => s.assignmentId === a.id),
+              });
             }
           }
         }
@@ -563,8 +574,9 @@ export function StudentAssignments({ user: _ }: { user: AppUser }) {
   }, []);
 
   const now = new Date();
+  const visibleAssignments = assignments.filter(a => a.isArchived === showHistory);
 
-  const filtered = assignments.filter(a => {
+  const filtered = visibleAssignments.filter(a => {
     const sub = a.submission;
     const overdue = a.deadline && new Date(a.deadline) < now && !sub;
     if (filter === "pending") return !sub && !overdue;
@@ -595,16 +607,31 @@ export function StudentAssignments({ user: _ }: { user: AppUser }) {
     <div className="p-4 space-y-4">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Bài tập</h1>
-        <p className="text-gray-500 mt-1">Tất cả bài tập từ các lớp đang học</p>
+        <p className="text-gray-500 mt-1">Bài tập cũ được lưu trong lịch sử, không bị xóa khi kết thúc học kỳ.</p>
+      </div>
+
+      <div className="flex gap-2 border-b">
+        <button
+          onClick={() => { setShowHistory(false); setFilter("all"); }}
+          className={`px-4 py-2 text-sm font-medium border-b-2 ${!showHistory ? "border-violet-600 text-violet-700" : "border-transparent text-gray-500 hover:text-gray-700"}`}
+        >
+          Đang học ({assignments.filter(a => !a.isArchived).length})
+        </button>
+        <button
+          onClick={() => { setShowHistory(true); setFilter("all"); }}
+          className={`px-4 py-2 text-sm font-medium border-b-2 ${showHistory ? "border-violet-600 text-violet-700" : "border-transparent text-gray-500 hover:text-gray-700"}`}
+        >
+          Lịch sử ({assignments.filter(a => a.isArchived).length})
+        </button>
       </div>
 
       {/* Filter tabs */}
       <div className="flex gap-2">
         {[
-          { key: "all", label: "Tất cả", count: assignments.length },
-          { key: "pending", label: "Chưa nộp", count: assignments.filter(a => !a.submission && !(a.deadline && new Date(a.deadline) < now)).length },
-          { key: "submitted", label: "Đã nộp", count: assignments.filter(a => !!a.submission).length },
-          { key: "overdue", label: "Quá hạn", count: assignments.filter(a => a.deadline && new Date(a.deadline) < now && !a.submission).length },
+          { key: "all", label: "Tất cả", count: visibleAssignments.length },
+          { key: "pending", label: "Chưa nộp", count: visibleAssignments.filter(a => !a.submission && !(a.deadline && new Date(a.deadline) < now)).length },
+          { key: "submitted", label: "Đã nộp", count: visibleAssignments.filter(a => !!a.submission).length },
+          { key: "overdue", label: "Quá hạn", count: visibleAssignments.filter(a => a.deadline && new Date(a.deadline) < now && !a.submission).length },
         ].map(t => (
           <button key={t.key} onClick={() => setFilter(t.key as AssignFilter)} className={`px-4 py-2 rounded-full text-sm font-medium transition-colors ${filter === t.key ? "bg-violet-600 text-white" : "bg-white border text-gray-600 hover:border-violet-300"}`}>
             {t.label} <span className={`ml-1 px-1.5 rounded-full text-xs ${filter === t.key ? "bg-white/20" : "bg-gray-100"}`}>{t.count}</span>
@@ -636,6 +663,7 @@ export function StudentAssignments({ user: _ }: { user: AppUser }) {
                 <div className="flex-1">
                   <div className="flex items-center gap-2 mb-1">
                     <span className="text-xs text-gray-400 font-mono">{a.maLHP}</span>
+                    {a.isArchived && <span className="px-2 py-0.5 rounded-full text-xs bg-gray-100 text-gray-600">Lịch sử · {a.maHK}</span>}
                     {statusEl}
                   </div>
                   <h3 className="font-semibold text-gray-900">{a.tieuDe}</h3>
@@ -660,10 +688,12 @@ export function StudentAssignments({ user: _ }: { user: AppUser }) {
                     <button onClick={() => setViewModal(a)} className="flex items-center gap-1 text-sm text-violet-600 hover:text-violet-800 border border-violet-200 px-3 py-1.5 rounded-lg hover:bg-violet-50">
                       <Eye className="w-3.5 h-3.5" /> Xem bài
                     </button>
-                  ) : !overdue ? (
+                  ) : !a.isArchived && !overdue ? (
                     <button onClick={() => { setSubmitModal(a); setSubmitForm({ fileUrl: "", nhanXetCuaSV: "" }); }} className="flex items-center gap-1 text-sm text-white bg-violet-600 hover:bg-violet-700 px-3 py-1.5 rounded-lg">
                       <Send className="w-3.5 h-3.5" /> Nộp bài
                     </button>
+                  ) : a.isArchived ? (
+                    <span className="text-xs text-gray-400">Đã lưu trữ</span>
                   ) : null}
                 </div>
               </div>

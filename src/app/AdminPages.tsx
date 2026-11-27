@@ -894,7 +894,7 @@ export function AdminNotifications() {
       id: "tuition",
       btnLabel: "⏰ Hạn Học Phí",
       title: "Nhắc nhở: Hoàn thành nghĩa vụ đóng học phí Học kỳ mới",
-      content: "Đề nghị tất cả sinh viên chưa hoàn thành học phí khẩn trương kiểm tra số dư và đóng học phí đúng hạn quy định của Phòng Đào tạo để không bị khóa đăng ký học phần.",
+      content: "Đề nghị sinh viên nạp đủ số dư vào ví học phí trước khi đăng ký học phần. Học phí từng môn sẽ được trừ trực tiếp từ ví; vui lòng liên hệ Phòng Đào tạo nếu cần hỗ trợ đăng ký.",
       targetRole: "STUDENT" as const,
       type: "warning" as const,
       important: true,

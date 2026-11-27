@@ -1,0 +1,9 @@
+TAI LIEU HOC PHAN - CS003
+Tieng Anh co ban 1
+
+Chu de tham khao:
+- Gioi thieu ban than, hoc tap va cong viec.
+- Cau truc ngu phap va tu vung giao tiep thong dung.
+- Doc hieu doan van ngan va viet email don gian.
+
+Tai lieu tham khao cua hoc phan.

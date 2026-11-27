@@ -1,0 +1,9 @@
+TAI LIEU HOC PHAN - IT204
+Kien truc may tinh
+
+Chu de tham khao:
+- Bieu dien du lieu va cac phep tinh logic so hoc.
+- Bo xu ly, bo nho va chu trinh thuc thi lenh.
+- Ket noi vao/ra va phan cap bo nho.
+
+Tai lieu tham khao cua hoc phan.

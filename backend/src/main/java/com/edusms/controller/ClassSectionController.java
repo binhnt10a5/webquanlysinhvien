@@ -40,21 +40,24 @@ public class ClassSectionController {
     public ResponseEntity<?> list(@RequestParam(required=false) String maHK,
                                    @RequestParam(required=false) String maGV,
                                    @RequestParam(required=false) Integer khoaHoc) {
-        List<ClassSection> result;
-
-        // Nếu có khoaHoc → lấy tất cả học kỳ thuộc khóa đó → lọc lớp theo mã học kỳ
+        List<ClassSection> result = classSectionRepo.findAll();
+        if (maHK != null && !maHK.isBlank()) {
+            result = result.stream()
+                    .filter(cs -> maHK.equals(cs.getMaHK()))
+                    .collect(Collectors.toList());
+        }
         if (khoaHoc != null) {
             List<Semester> semesters = semesterRepo.findByKhoaHoc(khoaHoc);
             Set<String> maHKs = semesters.stream().map(Semester::getCode).collect(Collectors.toSet());
-            result = classSectionRepo.findAll().stream()
-                .filter(cs -> maHKs.contains(cs.getMaHK()))
+            result = result.stream()
+                .filter(cs -> maHKs.contains(cs.getMaHK())
+                        && (cs.getKhoaHoc() == null || cs.getKhoaHoc().equals(khoaHoc)))
                 .collect(Collectors.toList());
-        } else if (maHK != null && !maHK.isBlank()) {
-            result = classSectionRepo.findByMaHK(maHK);
-        } else if (maGV != null && !maGV.isBlank()) {
-            result = classSectionRepo.findByMaGV(maGV);
-        } else {
-            result = classSectionRepo.findAll();
+        }
+        if (maGV != null && !maGV.isBlank()) {
+            result = result.stream()
+                    .filter(cs -> maGV.equals(cs.getMaGV()))
+                    .collect(Collectors.toList());
         }
 
         List<Map<String,Object>> enriched = new ArrayList<>();

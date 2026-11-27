@@ -1,0 +1,9 @@
+TAI LIEU HOC PHAN - CS004
+Tin hoc dai cuong
+
+Chu de tham khao:
+- Quan ly tep va su dung he dieu hanh.
+- Soan thao van ban, bang tinh va trinh chieu.
+- An toan thong tin co ban va ky nang tim kiem tai lieu.
+
+Tai lieu tham khao cua hoc phan.

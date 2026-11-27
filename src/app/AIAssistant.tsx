@@ -55,8 +55,8 @@ const KNOWLEDGE_STUDENT: Record<string, string> = {
   "điều kiện tốt nghiệp": "Để tốt nghiệp, sinh viên cần tích lũy đủ số tín chỉ theo chương trình đào tạo (thường 120-140 TC), GPA tích lũy ≥ 2.0/4.0, không nợ môn học bắt buộc, hoàn thành học phần thể dục và giáo dục quốc phòng, không bị kỷ luật đình chỉ học tập.",
   "quy chế tín chỉ": "Hệ thống tín chỉ: 1 tín chỉ = 15 tiết lý thuyết hoặc 30 tiết thực hành. Sinh viên đăng ký tối thiểu 14 TC/học kỳ để được xét học bổng, tối đa 25 TC/học kỳ. Điểm <4.0 (F) là trượt, phải học lại.",
   "cách tính gpa": "GPA = tổng(điểm chữ × số tín chỉ) / tổng tín chỉ tích lũy.\nThang điểm:\n• A (Xuất sắc): 8.5 – 10.0 → 4.0\n• B+ (Giỏi): 7.5 – 8.4 → 3.5\n• B (Khá): 6.5 – 7.4 → 3.0\n• C+ (Trung bình khá): 5.5 – 6.4 → 2.5\n• C (Trung bình): 4.5 – 5.4 → 2.0\n• D+ (Yếu): 3.5 – 4.4 → 1.5\n• D (Kém): 2.0 – 3.4 → 1.0\n• F (Không đạt): < 2.0 → 0",
-  "học phí": "Học phí được tính theo số tín chỉ đăng ký. Mức học phí thông thường: 400.000 – 600.000 đ/TC. Hạn đóng học phí thường vào tuần 4-6 của học kỳ. Sinh viên nợ học phí sẽ bị khóa đăng ký học phần.",
-  "đăng ký học phần": "Thời gian đăng ký học phần: theo lịch của phòng đào tạo, thường vào cuối học kỳ cũ. Đăng ký trực tuyến qua cổng thông tin. Không thể đăng ký nếu còn nợ học phí của học kỳ trước.",
+  "học phí": "Sinh viên nạp tiền vào ví học phí bằng VNPay. Học phí từng môn được tính theo số tín chỉ và đơn giá cấu hình, rồi trừ khỏi ví khi đăng ký; sau mỗi lần đăng ký cần còn ít nhất 200đ. Hủy đăng ký trong thời gian cho phép sẽ hoàn tiền vào ví.",
+  "đăng ký học phần": "Sinh viên chỉ đăng ký trong thời hạn do Phòng Đào tạo cấu hình và khi học kỳ chưa bị khóa. Ví phải đủ học phí của môn và còn ít nhất 200đ sau khi trừ. Khi học kỳ bị khóa, sinh viên không thể đăng ký hoặc hủy; hãy liên hệ Phòng Đào tạo để được hỗ trợ.",
   "cảnh báo học vụ": "Cảnh báo học vụ khi GPA học kỳ < 1.0 hoặc GPA tích lũy < 1.2 (năm 1), < 1.4 (năm 2), < 1.6 (năm 3), < 1.8 (năm 4+). Bị đình chỉ học nếu nhận cảnh báo 2 học kỳ liên tiếp."
 };
 

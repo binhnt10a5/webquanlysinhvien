@@ -2,6 +2,7 @@ package com.edusms.controller;
 import com.edusms.dto.ApiResponse;
 import com.edusms.entity.Course;
 import com.edusms.repository.*;
+import com.edusms.service.TuitionService;
 import org.springframework.data.domain.*;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,9 +13,12 @@ import java.util.*;
 public class CourseController {
     private final CourseRepository courseRepo;
     private final ClassSectionRepository classSectionRepo;
+    private final TuitionService tuitionService;
 
-    public CourseController(CourseRepository c, ClassSectionRepository cs) { 
-        courseRepo=c; classSectionRepo=cs;
+    public CourseController(CourseRepository c, ClassSectionRepository cs, TuitionService tuitionService) {
+        courseRepo=c;
+        classSectionRepo=cs;
+        this.tuitionService=tuitionService;
     }
 
     @GetMapping
@@ -47,6 +51,7 @@ public class CourseController {
     }
 
     @PutMapping("/{id}")
+    @Transactional
     public ResponseEntity<?> update(@PathVariable String id, @RequestBody Course body) {
         return courseRepo.findById(id).map(c -> {
             if (body.getTenMH() != null) c.setTenMH(body.getTenMH());
@@ -57,7 +62,10 @@ public class CourseController {
             if (body.getLoaiMon() != null) c.setLoaiMon(body.getLoaiMon());
             if (body.getHocPhi() != null) c.setHocPhi(body.getHocPhi());
             if (body.getPhiThucHanh() != null) c.setPhiThucHanh(body.getPhiThucHanh());
-            return ResponseEntity.ok(ApiResponse.ok("Cập nhật thành công", courseRepo.save(c)));
+            Course saved = courseRepo.save(c);
+            courseRepo.flush();
+            tuitionService.synchronizeCourse(id);
+            return ResponseEntity.ok(ApiResponse.ok("Cập nhật thành công", saved));
         }).orElse(ResponseEntity.status(404).body(ApiResponse.error("Không tìm thấy học phần")));
     }
 
