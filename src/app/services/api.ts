@@ -157,8 +157,13 @@ export interface AdminStats {
 export interface TeacherStats {
   classCount: number; totalStudents: number; todaySessionCount: number; pendingGradeCount: number;
 }
+export interface ProgressCourseDTO {
+  maMH: string; tenMH: string; maLHP: string; soTinChi: number;
+  diemTongKet: number; xepLoai?: string; passed: boolean; attempts: number;
+}
 export interface StudentStats {
-  gpa: number; accumulatedCredits: number; currentCourseCount: number; tuitionDebt: number;
+  gpa: number; accumulatedCredits: number; currentCourseCount: number | null; tuitionDebt: number | null; dashboardWarnings?: string[];
+  requiredCredits?: number | null; courseResults?: ProgressCourseDTO[]; unresolvedGrades?: number;
 }
 export interface GeneralStats {
   totalStudents: number; totalTeachers: number; totalCourses: number; totalClasses: number;
@@ -312,7 +317,7 @@ export interface ClassSectionDTO {
 }
 
 export const classSectionAPI = {
-  getAll:  (p: { maHK?: string; maGV?: string; khoaHoc?: number } = {}) =>
+  getAll:  (p: { maHK?: string; maGV?: string; khoaHoc?: number; currentOnly?: boolean } = {}) =>
     http.get<ClassSectionDTO[]>(`/class-sections${qs(p)}`),
   getById: (id: string) => http.get<ClassSectionDTO>(`/class-sections/${id}`),
   create:  (data: ClassSectionDTO) => http.post<ClassSectionDTO>("/class-sections", data),
@@ -326,15 +331,21 @@ export interface GradeDTO {
   id?: number; maSV: string; maLHP: string;
   diemQT?: number; diemThi?: number; diemTongKet?: number;
   xepLoai?: string; updatedAt?: string;
+  diemChuyenCan?: number | null; diemKiemTra?: (number | null)[] | null;
+  maMH?: string; tenMH?: string; soTinChi?: number; maHK?: string; semesterName?: string; academicYear?: string;
+  currentSemester?: boolean; semesterStart?: string; hasGrade?: boolean;
 }
 
 export const gradeAPI = {
   getByClass:   (maLHP: string) => http.get<GradeDTO[]>(`/grades/class/${maLHP}`),
   getByStudent: (maSV: string)  => http.get<GradeDTO[]>(`/grades/student/${maSV}`),
   getMy:        () => http.get<GradeDTO[]>("/grades/my"),
+  getMyTranscript: () => http.get<GradeDTO[]>("/grades/my/transcript"),
   save:         (grade: GradeDTO) => http.post<GradeDTO>("/grades", grade),
   saveBatch:    (maLHP: string, grades: { maSV: string; diemQT?: number; diemThi?: number }[]) =>
     http.post<GradeDTO[]>("/grades/batch", { maLHP, grades }),
+  saveProcess: (maLHP: string, grades: {maSV:string; diemChuyenCan:number|null; diemKiemTra:(number|null)[]}[]) => http.post<GradeDTO[]>("/grades/process",{maLHP,grades}),
+  saveExam: (maLHP: string, grades: {maSV:string; diemThi:number|null}[]) => http.post<GradeDTO[]>("/grades/exam",{maLHP,grades}),
   lock:   (maLHP: string) => http.post<void>(`/grades/lock/${maLHP}`),
   unlock: (maLHP: string) => http.post<void>(`/grades/unlock/${maLHP}`),
 };

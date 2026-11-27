@@ -75,7 +75,16 @@ function isRegistrationOpen(semester: SemesterDTO, today = localDateIso()) {
   );
 }
 
-function isSchedulePublished(semester: SemesterDTO, today = localDateIso()) {
+function scheduleTodayIso() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit"
+  }).formatToParts(new Date());
+  const part = (type: string) => parts.find(p => p.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+function isSchedulePublished(semester: SemesterDTO, today = scheduleTodayIso()) {
+  if (semester.registrationLocked === true) return true;
   return Boolean(
     semester.registrationEnd &&
     semester.startDate &&
@@ -93,10 +102,9 @@ function latestSemester(semesters: SemesterDTO[]) {
 }
 
 function defaultScheduleSemester(semesters: SemesterDTO[]) {
-  const published = semesters.filter(isSchedulePublished);
-  return published.find(semester => semester.current)
+  const published = semesters.filter(semester => isSchedulePublished(semester));
+  return semesters.find(semester => semester.current)
     ?? latestSemester(published)
-    ?? semesters.find(semester => semester.current)
     ?? latestSemester(semesters);
 }
 
@@ -124,7 +132,9 @@ export function StudentDashboard({ user }: { user: AppUser }) {
   const upcomingExams = exams.filter(ex => ex.date && new Date(ex.date) >= new Date()).slice(0, 3);
   const gpa = stats?.gpa ?? 0;
   const accCredits = stats?.accumulatedCredits ?? 0;
-  const currentCount = stats?.currentCourseCount ?? 0;
+  const requiredCredits = stats?.requiredCredits ?? null;
+  const progressPercent = requiredCredits && stats ? Math.min(100, Math.round(accCredits / requiredCredits * 100)) : null;
+  const currentCount = stats?.currentCourseCount ?? "Chưa xác định";
 
   // Dữ liệu học tập theo học kỳ
   const studyTrendData = [
@@ -172,10 +182,10 @@ export function StudentDashboard({ user }: { user: AppUser }) {
 
         <div className="mt-6 grid grid-cols-2 md:grid-cols-4 gap-4">
           {[
-            { label: "GPA Tích Lũy", val: gpa.toFixed(2), icon: <TrendingUp className="w-4 h-4 text-violet-300" /> },
-            { label: "Tín Chỉ Tích Lũy", val: `${accCredits} / 130`, icon: <BookOpenCheck className="w-4 h-4 text-violet-300" /> },
+            { label: "GPA Tích Lũy", val: stats ? gpa.toFixed(2) : "Chưa tải được", icon: <TrendingUp className="w-4 h-4 text-violet-300" /> },
+            { label: "Tín Chỉ Tích Lũy", val: stats ? `${accCredits} / ${requiredCredits ?? "?"}` : "Chưa tải được", icon: <BookOpenCheck className="w-4 h-4 text-violet-300" /> },
             { label: "Môn Đang Học", val: currentCount, icon: <BookOpen className="w-4 h-4 text-violet-300" /> },
-            { label: "Học Phí Còn Nợ", val: stats?.tuitionDebt ? `${stats.tuitionDebt.toLocaleString()}đ` : "0đ", icon: <DollarSign className="w-4 h-4 text-violet-300" /> },
+            { label: "Học Phí Còn Nợ", val: stats?.tuitionDebt != null ? `${stats.tuitionDebt.toLocaleString("vi-VN")} đ` : "Chưa xác định", icon: <DollarSign className="w-4 h-4 text-violet-300" /> },
           ].map(s => (
             <div key={s.label} className="bg-white/10 hover:bg-white/15 transition-all border border-white/10 rounded-xl p-3.5">
               <div className="flex items-center justify-between gap-2 mb-1">
@@ -188,6 +198,7 @@ export function StudentDashboard({ user }: { user: AppUser }) {
         </div>
       </div>
 
+      {!!stats?.dashboardWarnings?.length && <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">{stats.dashboardWarnings.map(message => <p key={message}>{message}</p>)}</div>}
       {/* Grid Charts & Information */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Learning progress chart */}
@@ -303,20 +314,21 @@ export function StudentDashboard({ user }: { user: AppUser }) {
           </h3>
           <div className="space-y-4">
             <div className="text-center py-3 bg-muted/20 rounded-xl">
-              <p style={{ fontSize: "36px", fontWeight: 800 }} className={gpaColor(gpa)}>{gpa.toFixed(2)}</p>
+              <p style={{ fontSize: "36px", fontWeight: 800 }} className={stats ? gpaColor(gpa) : "text-muted-foreground"}>{stats ? gpa.toFixed(2) : "Chưa tải được"}</p>
               <p style={{ fontSize: "11px", fontWeight: 600 }} className="text-muted-foreground mt-0.5">Điểm GPA Tích Lũy</p>
             </div>
             <div className="space-y-2">
               <div className="flex justify-between text-[11px]">
                 <span className="text-muted-foreground">Tổng tín chỉ tích lũy</span>
-                <span className="text-foreground font-semibold">{accCredits} / 130 TC</span>
+                <span className="text-foreground font-semibold">{stats ? `${accCredits} / ${requiredCredits ?? "?"} TC` : "Chưa tải được"}</span>
               </div>
               <div className="h-2 bg-muted rounded-full overflow-hidden">
-                <div className="h-full bg-indigo-500 rounded-full transition-all duration-500" style={{ width: `${Math.min(100, (accCredits / 130) * 100)}%` }} />
+                <div className="h-full bg-indigo-500 rounded-full transition-all duration-500" style={{ width: `${progressPercent ?? 0}%` }} />
               </div>
             </div>
             <p style={{ fontSize: "11px" }} className="text-muted-foreground text-center italic">
-              Bạn đã hoàn thành khoảng <strong className="text-foreground">{Math.round((accCredits / 130) * 100)}%</strong> chương trình đào tạo.
+              {progressPercent == null ? "Chưa xác định được tiến độ chương trình." : <>Bạn đã tích lũy <strong className="text-foreground">{progressPercent}%</strong> số tín chỉ yêu cầu.</>}
+              {!!stats?.unresolvedGrades && " Một số điểm chưa xác định được môn học hoặc tín chỉ."}
             </p>
           </div>
         </div>
@@ -373,7 +385,7 @@ export function CourseRegistration({ user }: { user: AppUser }) {
         walletAPI.getMy(),
       ]);
       const choices = activeSemesters(allSemesters);
-      const today = localDateIso();
+      const today = scheduleTodayIso();
       const defaultSemester = choices.find(semester => isRegistrationOpen(semester, today))
         ?? choices.find(semester => semester.current)
         ?? latestSemester(choices);
@@ -408,6 +420,20 @@ export function CourseRegistration({ user }: { user: AppUser }) {
 
   useEffect(() => { loadData(); }, []);
 
+  useEffect(() => {
+    if (!selectedSemesterCode) return;
+    let active = true;
+    const timer = window.setInterval(async () => {
+      try {
+        const latest = activeSemesters(await semesterAPI.getAll(studentKhoaHoc));
+        if (!active) return;
+        setSemesters(latest);
+        setCurrentSem(latest.find(s => s.code === selectedSemesterCode) ?? null);
+      } catch (error) { console.error(error); }
+    }, 15000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [selectedSemesterCode, studentKhoaHoc]);
+
   const handleSemesterChange = async (code: string) => {
     const semester = semesters.find(item => item.code === code);
     if (!semester) return;
@@ -429,7 +455,7 @@ export function CourseRegistration({ user }: { user: AppUser }) {
   const courseMap = new Map(courses.map(c => [c.maMH, c]));
   const myLHPs = new Set(myRegs.map(r => r.maLHP));
 
-  const localToday = localDateIso();
+  const localToday = scheduleTodayIso();
   const registrationStart = currentSem?.registrationStart ?? "";
   const registrationEnd = currentSem?.registrationEnd ?? "";
   const registrationWindowValid = Boolean(registrationStart && registrationEnd && registrationEnd >= registrationStart);
@@ -485,7 +511,7 @@ export function CourseRegistration({ user }: { user: AppUser }) {
 
   const handleCancel = async (maLHP: string) => {
     if (currentSem?.registrationLocked) {
-      toast.error("Đăng ký học phần đang bị khóa bởi Phòng Đào tạo, không thể hủy đăng ký");
+      toast.error("Đăng ký học phần đã bị khóa, không thể hủy đăng ký");
       return;
     }
     if (!registrationAllowed) {
@@ -523,7 +549,7 @@ export function CourseRegistration({ user }: { user: AppUser }) {
             </select>
           )}
           {currentSem?.registrationLocked && (
-            <span className="px-2.5 py-1 bg-red-100 text-red-700 rounded-lg text-xs font-medium border border-red-200 flex items-center gap-1"><Lock className="w-3 h-3" /> Đăng ký đang bị khóa</span>
+            <span className="px-2.5 py-1 bg-red-100 text-red-700 rounded-lg text-xs font-medium border border-red-200 flex items-center gap-1"><Lock className="w-3 h-3" /> {registrationWindowExpired ? "Đã khóa đăng ký (hết hạn)" : "Đăng ký đang bị khóa"}</span>
           )}
           {!currentSem?.registrationLocked && !registrationWindowValid && (
             <span className="px-2.5 py-1 bg-amber-100 text-amber-700 rounded-lg text-xs font-medium border border-amber-200">Chưa cấu hình thời hạn đăng ký</span>
@@ -698,46 +724,46 @@ export function StudentSchedule({ user }: { user: AppUser }) {
 
   useEffect(() => {
     let cancelled = false;
+    let inFlight = false;
+    let initial = true;
+    setLoading(true);
+    setSessions([]);
     const load = async () => {
+      if (cancelled || inFlight) return;
+      inFlight = true;
       try {
         const profile = await profileAPI.get();
         const choices = await semesterAPI.getAll(profile.khoaHoc);
         if (cancelled) return;
-        const initialSemester = defaultScheduleSemester(choices);
+        const semester = choices.find(item => item.code === selectedSemesterCode)
+          ?? defaultScheduleSemester(choices);
+        const rows = semester ? await scheduleAPI.getMySchedule(semester.code) : [];
+        if (cancelled) return;
         setSemesters(choices);
-        if (!initialSemester) {
-          setCurrentSem(null);
-          setSelectedSemesterCode("");
-          setSessions([]);
-          return;
-        }
-        setCurrentSem(initialSemester);
-        setSelectedSemesterCode(initialSemester.code);
-        setSessions(await scheduleAPI.getMySchedule(initialSemester.code));
+        setCurrentSem(semester ?? null);
+        setSessions(rows);
       } catch (e: any) {
-        if (!cancelled) toast.error(e.message ?? "Không thể tải thời khóa biểu");
+        if (!cancelled && initial) toast.error(e.message ?? "Không thể tải thời khóa biểu");
       } finally {
-        if (!cancelled) setLoading(false);
+        inFlight = false;
+        if (!cancelled && initial) {
+          initial = false;
+          setLoading(false);
+        }
       }
     };
-    load();
-    return () => { cancelled = true; };
-  }, [user.refId]);
+    void load();
+    const timer = window.setInterval(load, 15000);
+    window.addEventListener("focus", load);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", load);
+    };
+  }, [user.refId, selectedSemesterCode]);
 
-  const handleSemesterChange = async (code: string) => {
-    const semester = semesters.find(item => item.code === code);
-    if (!semester) return;
+  const handleSemesterChange = (code: string) => {
     setSelectedSemesterCode(code);
-    setCurrentSem(semester);
-    setSessions([]);
-    setLoading(true);
-    try {
-      setSessions(await scheduleAPI.getMySchedule(code));
-    } catch (e: any) {
-      toast.error(e.message ?? "Không thể tải thời khóa biểu");
-    } finally {
-      setLoading(false);
-    }
   };
 
   // Build timetable: dayIndex → period → session
@@ -780,7 +806,7 @@ export function StudentSchedule({ user }: { user: AppUser }) {
         <p style={{ fontSize: "12px" }} className="text-muted-foreground">{currentSem?.name ?? "Chưa có học kỳ"}</p>
         </div>
         {semesters.length > 1 && (
-          <select value={selectedSemesterCode} onChange={e => handleSemesterChange(e.target.value)}
+          <select value={currentSem?.code ?? ""} onChange={e => handleSemesterChange(e.target.value)}
             className="px-2.5 py-1.5 rounded-lg border bg-background text-foreground text-xs">
             {semesters.map(semester => (
               <option key={semester.code} value={semester.code}>{semester.name}</option>
@@ -795,9 +821,9 @@ export function StudentSchedule({ user }: { user: AppUser }) {
             {currentSem && !isSchedulePublished(currentSem)
               ? currentSem.registrationEnd && currentSem.startDate &&
                 currentSem.startDate > currentSem.registrationEnd
-                ? `Thời khóa biểu sẽ hiển thị sau khi hết hạn đăng ký (${new Date(`${currentSem.registrationEnd}T00:00:00`).toLocaleDateString("vi-VN")}). Ngày bắt đầu học: ${new Date(`${currentSem.startDate}T00:00:00`).toLocaleDateString("vi-VN")}.`
+                ? `Thời khóa biểu sẽ hiển thị khi phòng đào tạo khóa đăng ký hoặc sau khi hết hạn đăng ký (${new Date(`${currentSem.registrationEnd}T00:00:00`).toLocaleDateString("vi-VN")}). Ngày bắt đầu học: ${new Date(`${currentSem.startDate}T00:00:00`).toLocaleDateString("vi-VN")}.`
                 : "Học kỳ chưa có thời hạn đăng ký và ngày bắt đầu học hợp lệ để công bố thời khóa biểu."
-              : "Chưa có học phần nào được đăng ký trong học kỳ này."}
+              : "Chưa có lịch học cho các học phần đã đăng ký trong học kỳ này."}
           </p>
         </div>
       )}
@@ -928,192 +954,145 @@ export function StudentExams({ user }: { user: AppUser }) {
 
 export function StudentTranscript({ user }: { user: AppUser }) {
   const [grades, setGrades] = useState<GradeDTO[]>([]);
-  const [profile, setProfile] = useState<ProfileDTO | null>(null);
   const [loading, setLoading] = useState(true);
-
+  const [error, setError] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [refreshedAt, setRefreshedAt] = useState<Date | null>(null);
   useEffect(() => {
-    Promise.all([
-      gradeAPI.getByStudent(user.refId).then(setGrades).catch(console.error),
-      profileAPI.get().then(setProfile).catch(console.error),
-    ]).finally(() => setLoading(false));
+    let live = true, busy = false;
+    setGrades([]); setLoading(true); setError(""); setRefreshedAt(null); setFilter("all");
+    const load = async () => {
+      if (!live || busy) return;
+      busy = true;
+      try {
+        const data = await gradeAPI.getMyTranscript();
+        if (live) { setGrades(data); setError(""); setRefreshedAt(new Date()); }
+      } catch (e) {
+        if (live) setError(e instanceof Error ? e.message : "Không tải được kết quả học tập");
+      } finally { busy = false; if (live) setLoading(false); }
+    };
+    void load();
+    const timer = window.setInterval(load, 10000);
+    window.addEventListener("focus", load);
+    return () => { live = false; window.clearInterval(timer); window.removeEventListener("focus", load); };
   }, [user.refId]);
-
-  if (loading) return <Spinner />;
-
-  const graded = grades.filter(g => g.diemTongKet != null);
-
-  // Group by maHK (use maLHP prefix or a grouping field — backend may not return semester per grade)
-  // We'll group all into one list since GradeDTO doesn't have maHK
-  const totalCredits = graded.length; // approximate if credits not in DTO
-  const gpaAll = graded.length > 0
-    ? (graded.reduce((s, g) => s + (g.diemTongKet ?? 0), 0) / graded.length).toFixed(2)
-    : "—";
-
-  return (
-    <div className="space-y-4">
-      <div className="flex items-start justify-between">
-        <div>
-          <h2 style={{ fontSize: "15px", fontWeight: 700 }} className="text-foreground">Kết quả học tập</h2>
-          <p style={{ fontSize: "12px" }} className="text-muted-foreground">{profile?.hoTen ?? user.name} — {user.refId}</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <div className="text-right">
-            <p style={{ fontSize: "11px" }} className="text-muted-foreground">ĐTK trung bình</p>
-            <p style={{ fontSize: "22px", fontWeight: 800 }} className={gpaColor(+gpaAll)}>{gpaAll}</p>
-          </div>
-          <div className="text-right">
-            <p style={{ fontSize: "11px" }} className="text-muted-foreground">Số môn</p>
-            <p style={{ fontSize: "22px", fontWeight: 800 }} className="text-foreground">{graded.length}</p>
-          </div>
-        </div>
-      </div>
-
-      <div className="space-y-4">
-        {graded.length === 0 ? (
-          <div className="bg-card rounded-xl border border-border p-10 text-center">
-            <Award className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
-            <p style={{ fontSize: "13px" }} className="text-muted-foreground">Chưa có kết quả học tập</p>
-          </div>
-        ) : (
-          <div className="bg-card rounded-xl border border-border overflow-hidden">
-            <div className="px-4 py-3 border-b border-border bg-muted/20 flex items-center justify-between">
-              <div>
-                <h3 style={{ fontSize: "13px", fontWeight: 600 }} className="text-foreground">Tất cả kết quả</h3>
-                <p style={{ fontSize: "11px" }} className="text-muted-foreground">{graded.length} môn</p>
-              </div>
-              <div className="text-right">
-                <p style={{ fontSize: "11px" }} className="text-muted-foreground">ĐTK TB</p>
-                <p style={{ fontSize: "16px", fontWeight: 700 }} className={gpaColor(+gpaAll)}>{gpaAll}</p>
-              </div>
-            </div>
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-border">
-                  {["Mã LHP", "ĐQT", "ĐThi", "ĐTK", "Xếp loại"].map(h => (
-                    <th key={h} className="px-3 py-2 text-left text-muted-foreground font-medium" style={{ fontSize: "11px" }}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/50">
-                {graded.map(g => (
-                  <tr key={g.id ?? g.maLHP} className="hover:bg-muted/20">
-                    <td className="px-3 py-2 font-mono text-muted-foreground" style={{ fontSize: "12px" }}>
-                      {g.maLHP}
-                    </td>
-                    <td className="px-3 py-2 text-center text-muted-foreground" style={{ fontSize: "12px" }}>{g.diemQT?.toFixed(1) ?? "—"}</td>
-                    <td className="px-3 py-2 text-center text-muted-foreground" style={{ fontSize: "12px" }}>{g.diemThi?.toFixed(1) ?? "—"}</td>
-                    <td className={`px-3 py-2 text-center font-bold ${(g.diemTongKet ?? 0) >= 5 ? "text-foreground" : "text-red-600"}`} style={{ fontSize: "13px" }}>
-                      {g.diemTongKet?.toFixed(1)}
-                    </td>
-                    <td className="px-3 py-2">
-                      <span className={`px-2 py-0.5 rounded font-bold text-xs ${xlColor(g.xepLoai)}`}>{g.xepLoai ?? "—"}</span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+  const groups = new Map<string, GradeDTO[]>();
+  grades.forEach(g => { const key = g.maHK ?? "unknown"; groups.set(key, [...(groups.get(key) ?? []), g]); });
+  const ordered = [...groups].sort(([ka,a],[kb,b]) => Number(b.some(g=>g.currentSemester))-Number(a.some(g=>g.currentSemester)) || (b[0]?.semesterStart??"").localeCompare(a[0]?.semesterStart??"") || kb.localeCompare(ka));
+  const label = (key:string, rows:GradeDTO[]) => {
+    const name = rows[0]?.semesterName ?? (key === "unknown" ? "Chưa xác định học kỳ" : key);
+    const year = rows[0]?.academicYear;
+    return year && !name.replace(/–/g,"-").includes(year.replace(/–/g,"-")) ? `${name} · ${year}` : name;
+  };
+  const num = (v:number|null|undefined) => v == null ? "Chưa có" : v.toFixed(1);
+  const scoreStatus = (g:GradeDTO) => g.diemTongKet != null ? (g.diemTongKet >= 5 ? "Đạt" : "Không đạt") : g.diemQT != null ? "Chờ điểm thi" : (g.diemChuyenCan != null || g.diemKiemTra?.some(v=>v!=null) || g.diemThi!=null) ? "Chưa đủ ĐQT" : "Chưa nhập điểm";
+  const current = grades.filter(g=>g.currentSemester);
+  const visible = ordered.filter(([key, rows])=>filter==="all" || filter===key || (filter==="current" && rows.some(g=>g.currentSemester)));
+  if (loading) return <Spinner/>;
+  return <div className="space-y-4">
+    <div className="flex flex-wrap justify-between items-center gap-3">
+      <div><h2 className="text-lg font-bold">Kết quả học tập</h2><p className="text-sm text-muted-foreground">{user.name} · {user.refId}</p></div>
+      <select className="bg-card border border-border rounded-lg px-3 py-2" value={filter} onChange={e=>setFilter(e.target.value)}>
+        <option value="all">Tất cả học kỳ</option><option value="current">Học kỳ hiện hành</option>
+        {ordered.map(([key,rows])=><option key={key} value={key}>{label(key,rows)}</option>)}
+      </select>
     </div>
-  );
+    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">{[["Học phần đang đăng ký",current.length],["Đã có điểm quá trình",current.filter(g=>g.diemQT!=null).length],["Đã có điểm tổng kết",current.filter(g=>g.diemTongKet!=null).length]].map(([name,value])=><div key={name} className="bg-card border border-border rounded-xl p-4"><div className="text-xs text-muted-foreground">{name}</div><div className="text-xl font-bold mt-1">{value}</div></div>)}</div>
+    <div className="bg-card border border-border rounded-xl p-3 text-sm text-muted-foreground space-y-1"><p>Chuyên cần 20% + trung bình kiểm tra 80% = ĐQT. ĐQT 50% + điểm thi 50% = ĐTK. Điểm lịch sử đã chốt giữ nguyên.</p><p className="text-xs">Tự cập nhật sau mỗi 10 giây và khi quay lại trang. {refreshedAt && `Lần tải gần nhất: ${refreshedAt.toLocaleTimeString("vi-VN")}`}</p></div>
+    {error&&<div className="bg-rose-50 text-rose-700 p-3 rounded-lg">{error}{refreshedAt&&" · Đang hiển thị dữ liệu tải thành công gần nhất."}</div>}
+    {!visible.length&&!error&&<div className="bg-card rounded-xl p-8 text-center text-muted-foreground">{filter==="current"?"Chưa có học phần đăng ký trong học kỳ hiện hành.":"Chưa có dữ liệu học tập phù hợp."}</div>}
+    {visible.map(([key,rows])=>{
+      const completed=rows.filter(g=>g.diemTongKet!=null);
+      const validCredits=completed.length>0&&completed.every(g=>Number.isInteger(g.soTinChi)&&(g.soTinChi??0)>0);
+      const totalCredits=validCredits?completed.reduce((sum,g)=>sum+(g.soTinChi??0),0):0;
+      const avg=totalCredits?completed.reduce((sum,g)=>sum+(g.diemTongKet??0)*(g.soTinChi??0),0)/totalCredits:null;
+      const maxTests=Math.max(0,...rows.map(g=>g.soTinChi??g.diemKiemTra?.length??0).filter(n=>Number.isInteger(n)&&n>0&&n<=100));
+      return <section key={key} className="bg-card border border-border rounded-xl overflow-hidden">
+        <div className="p-4 bg-muted/20 flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold">{label(key,rows)} {rows.some(g=>g.currentSemester)&&<span className="ml-2 text-xs text-primary bg-primary/10 rounded-full px-2 py-1">Hiện hành</span>}</h3><p className="text-xs text-muted-foreground">{rows.length} học phần · {completed.length} đã có điểm tổng kết</p></div><div className="text-right"><p className="text-xs text-muted-foreground">Điểm trung bình học kỳ (hệ 10)</p><p className="font-bold text-lg">{avg?.toFixed(2)??"Chưa đủ dữ liệu"}</p></div></div>
+        <div className="overflow-x-auto"><table className="w-full text-sm whitespace-nowrap"><thead><tr className="border-b border-border bg-muted/10">{["Mã học phần","Tên môn học","TC","CC",...Array.from({length:maxTests},(_,i)=>`KT ${i+1}`),"ĐQT","Điểm thi","ĐTK","Điểm chữ","Kết quả"].map(h=><th key={h} className="px-3 py-2.5 text-left font-medium text-xs text-muted-foreground">{h}</th>)}</tr></thead><tbody>{rows.map(g=><tr key={g.maLHP} className="border-b border-border"><td className="px-3 py-3 text-xs font-mono">{g.maLHP}</td><td className="px-3 py-3 font-medium">{g.tenMH??g.maMH??g.maLHP}</td><td className="px-3 py-3">{g.soTinChi??"Chưa rõ"}</td><td className="px-3 py-3">{num(g.diemChuyenCan)}</td>{Array.from({length:maxTests},(_,i)=><td key={i} className="px-3 py-3">{i>=(g.soTinChi??g.diemKiemTra?.length??0)?"Không áp dụng":num(g.diemKiemTra?.[i])}</td>)}<td className="px-3 py-3 font-semibold">{num(g.diemQT)}</td><td className="px-3 py-3">{num(g.diemThi)}</td><td className="px-3 py-3 font-bold">{num(g.diemTongKet)}</td><td className="px-3 py-3"><span className={`px-2 py-1 rounded ${xlColor(g.xepLoai)}`}>{g.xepLoai??"Chưa có"}</span></td><td className="px-3 py-3"><span className={g.diemTongKet==null?"text-amber-600":g.diemTongKet>=5?"text-emerald-600":"text-rose-600"}>{scoreStatus(g)}</span></td></tr>)}</tbody></table></div>
+      </section>;
+    })}
+  </div>;
 }
 
-// ─── Student Progress ──────────────────────────────────────────────────────────
-
 export function StudentProgress({ user }: { user: AppUser }) {
-  const [grades, setGrades] = useState<GradeDTO[]>([]);
   const [stats, setStats] = useState<StudentStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
-    Promise.all([
-      gradeAPI.getByStudent(user.refId).then(setGrades).catch(console.error),
-      dashboardAPI.getStudentStats().then(setStats).catch(console.error),
-    ]).finally(() => setLoading(false));
-  }, [user.refId]);
+    let active = true;
+    setLoading(true);
+    setError("");
+    setStats(null);
+    dashboardAPI.getStudentStats().then(data => {
+      if (!Array.isArray(data?.courseResults)) throw new Error("Máy chủ chưa cập nhật chức năng tính tiến độ học tập.");
+      if (active) setStats(data);
+    }).catch(e => { if (active) setError(e instanceof Error ? e.message : "Không tải được tiến độ học tập"); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [user.refId, reload]);
 
   if (loading) return <Spinner />;
-
-  const graded = grades.filter(g => g.diemTongKet != null);
-  const accCredits = stats?.accumulatedCredits ?? 0;
-  const totalRequired = 130;
-  const pct = Math.min(100, Math.round((accCredits / totalRequired) * 100));
+  if (error || !stats) return (
+    <div className="bg-card rounded-xl border border-border p-6 text-center space-y-3">
+      <AlertCircle className="w-8 h-8 text-amber-600 mx-auto" />
+      <p className="text-sm text-foreground font-semibold">Không tải được tiến độ học tập</p>
+      <p className="text-sm text-muted-foreground">{error || "Vui lòng kiểm tra kết nối máy chủ."}</p>
+      <button className="px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm" onClick={() => setReload(n => n + 1)}>Thử lại</button>
+    </div>
+  );
+  const results = stats.courseResults ?? [];
+  const accCredits = stats.accumulatedCredits;
+  const totalRequired = stats.requiredCredits ?? null;
+  const pct = totalRequired && totalRequired > 0 ? Math.min(100, Math.round(accCredits / totalRequired * 100)) : null;
+  const remaining = totalRequired == null ? null : Math.max(0, totalRequired - accCredits);
+  const unresolved = stats.unresolvedGrades ?? 0;
+  const passed = results.filter(g => g.passed).length;
+  const gradeLabels = [...new Set(["A", "B+", "B", "C+", "C", "D", "F", ...results.map(r => r.xepLoai || "Chưa xếp loại")])];
 
   return (
     <div className="space-y-4">
-      <h2 style={{ fontSize: "15px", fontWeight: 700 }} className="text-foreground">Tiến độ học tập</h2>
-
-      <div className="grid grid-cols-2 gap-4">
+      <div className="flex items-center justify-between gap-3">
+        <div><h2 style={{ fontSize: "15px", fontWeight: 700 }} className="text-foreground">Tiến độ học tập</h2>
+          <p className="text-xs text-muted-foreground mt-1">Tín chỉ được công nhận một lần cho mỗi mã môn học đã đạt.</p></div>
+        <button className="px-3 py-2 border border-border rounded-lg text-xs text-foreground" onClick={() => setReload(n => n + 1)}>Cập nhật</button>
+      </div>
+      {unresolved > 0 && <div className="rounded-xl border border-amber-200 bg-amber-50 dark:bg-amber-950/30 p-3 text-sm text-amber-800 dark:text-amber-300 flex gap-2"><AlertCircle className="w-4 h-4 shrink-0 mt-0.5" /><span>Có {unresolved} kết quả chưa đối chiếu được môn học hoặc số tín chỉ. Số liệu bên dưới chỉ bao gồm các môn đã xác định được. Vui lòng liên hệ Phòng Đào tạo.</span></div>}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+        {[
+          {label:"Tín chỉ tích lũy",value:accCredits, color:"text-emerald-600"},
+          {label:"Tín chỉ yêu cầu",value:totalRequired ?? "Chưa thiết lập",color:"text-foreground"},
+          {label:"Tín chỉ còn thiếu theo tổng",value:remaining ?? "Chưa xác định",color:"text-violet-600"},
+          {label:"Số môn đã đạt",value:passed,color:"text-emerald-600"},
+        ].map(c => <div key={c.label} className="bg-card rounded-xl border border-border p-4"><p className="text-xs text-muted-foreground">{c.label}</p><p className={`mt-2 font-bold text-xl ${c.color}`}>{c.value}</p></div>)}
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="bg-card rounded-xl border border-border p-4">
-          <h3 style={{ fontSize: "13px", fontWeight: 600 }} className="text-foreground mb-3">Tổng quan</h3>
-          <div className="space-y-3">
-            <div>
-              <div className="flex justify-between mb-1.5">
-                <span style={{ fontSize: "12px" }} className="text-muted-foreground">Tín chỉ tích lũy</span>
-                <span style={{ fontSize: "12px", fontWeight: 700 }} className="text-foreground">{accCredits}/{totalRequired} TC ({pct}%)</span>
-              </div>
-              <div className="h-3 bg-muted rounded-full overflow-hidden">
-                <div className="h-full bg-violet-500 rounded-full transition-all" style={{ width: `${pct}%` }} />
-              </div>
-            </div>
-          </div>
+          <h3 className="text-sm font-semibold text-foreground mb-4">Tổng quan chương trình</h3>
+          <div className="flex justify-between mb-2 text-xs"><span className="text-muted-foreground">Tiến độ tín chỉ</span><strong className="text-foreground">{accCredits}/{totalRequired ?? "?"} TC{pct == null ? "" : ` (${pct}%)`}</strong></div>
+          {pct != null ? <div className="h-3 bg-muted rounded-full overflow-hidden"><div className="h-full bg-violet-500 rounded-full transition-all" style={{ width: `${pct}%` }} /></div> : <p className="text-xs text-amber-600">Phòng Đào tạo chưa thiết lập số tín chỉ tốt nghiệp của ngành.</p>}
+          <div className="grid grid-cols-2 gap-3 mt-5 text-xs"><div className="bg-muted/30 rounded-lg p-3"><p className="text-muted-foreground">Môn chưa đạt</p><p className="text-lg font-bold text-foreground mt-1">{results.length - passed}</p></div><div className="bg-muted/30 rounded-lg p-3"><p className="text-muted-foreground">Môn có nhiều lần có điểm</p><p className="text-lg font-bold text-foreground mt-1">{results.filter(g => g.attempts > 1).length}</p></div></div>
+          <p className="text-xs text-muted-foreground mt-3">Tiến độ tín chỉ không thay thế điều kiện xét tốt nghiệp. Kết quả các lần học vẫn được giữ tại mục Kết quả học tập.</p>
         </div>
-
         <div className="bg-card rounded-xl border border-border p-4">
-          <h3 style={{ fontSize: "13px", fontWeight: 600 }} className="text-foreground mb-3">Thống kê điểm</h3>
+          <h3 className="text-sm font-semibold text-foreground mb-3">Thống kê điểm theo môn học</h3>
           <div className="space-y-1.5">
-            {["A", "B+", "B", "C+", "C", "D", "F"].map(xl => {
-              const count = graded.filter(g => g.xepLoai === xl).length;
-              const pctXl = graded.length > 0 ? (count / graded.length) * 100 : 0;
-              return (
-                <div key={xl} className="flex items-center gap-2">
-                  <span className={`w-7 text-center px-1.5 py-0.5 rounded font-bold text-xs ${xlColor(xl)}`}>{xl}</span>
-                  <div className="flex-1 h-2 bg-muted rounded-full overflow-hidden">
-                    <div className={`h-full rounded-full ${xl === "A" ? "bg-emerald-500" : xl.startsWith("B") ? "bg-blue-500" : xl.startsWith("C") ? "bg-amber-500" : xl === "D" ? "bg-orange-500" : "bg-red-500"}`} style={{ width: `${pctXl}%` }} />
-                  </div>
-                  <span style={{ fontSize: "11px" }} className="text-muted-foreground w-6 text-right">{count}</span>
-                </div>
-              );
+            {gradeLabels.map(xl => {
+              const count = results.filter(g => (g.xepLoai || "Chưa xếp loại") === xl).length;
+              return <div key={xl} className="flex items-center gap-2"><span className={`min-w-7 text-center px-1.5 py-0.5 rounded font-bold text-xs ${xlColor(xl)}`}>{xl}</span><div className="flex-1 h-2 bg-muted rounded-full overflow-hidden"><div className={`h-full rounded-full ${xl === "A" ? "bg-emerald-500" : xl.startsWith("B") ? "bg-blue-500" : xl.startsWith("C") ? "bg-amber-500" : xl === "D" ? "bg-orange-500" : "bg-red-500"}`} style={{width:`${results.length ? count / results.length * 100 : 0}%`}} /></div><span className="text-xs text-muted-foreground w-6 text-right">{count}</span></div>;
             })}
           </div>
         </div>
       </div>
-
       <div className="bg-card rounded-xl border border-border overflow-hidden">
-        <div className="px-4 py-3 border-b border-border">
-          <h3 style={{ fontSize: "13px", fontWeight: 600 }} className="text-foreground">Kết quả các môn học</h3>
-        </div>
-        <table className="w-full">
-          <thead>
-            <tr className="border-b border-border bg-muted/20">
-              {["Mã LHP", "ĐTK", "Xếp loại", "Trạng thái"].map(h => (
-                <th key={h} className="px-3 py-2 text-left text-muted-foreground font-medium" style={{ fontSize: "11px" }}>{h}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {graded.map(g => (
-              <tr key={g.id ?? g.maLHP} className={`${(g.diemTongKet ?? 0) >= 5 ? "bg-emerald-50/50 dark:bg-emerald-900/10" : ""}`}>
-                <td className="px-3 py-2 font-mono text-foreground" style={{ fontSize: "11px" }}>{g.maLHP}</td>
-                <td className={`px-3 py-2 font-bold text-center ${(g.diemTongKet ?? 0) >= 5 ? "text-foreground" : "text-red-600"}`} style={{ fontSize: "13px" }}>
-                  {g.diemTongKet?.toFixed(1) ?? "—"}
-                </td>
-                <td className="px-3 py-2">
-                  <span className={`px-2 py-0.5 rounded font-bold text-xs ${xlColor(g.xepLoai)}`}>{g.xepLoai ?? "—"}</span>
-                </td>
-                <td className="px-3 py-2">
-                  <span className={`px-2 py-0.5 rounded text-xs font-medium ${(g.diemTongKet ?? 0) >= 5 ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700"}`}>
-                    {(g.diemTongKet ?? 0) >= 5 ? "Đạt" : "Không đạt"}
-                  </span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {graded.length === 0 && (
-          <div className="py-8 text-center text-muted-foreground" style={{ fontSize: "12px" }}>Chưa có kết quả học tập</div>
-        )}
+        <div className="px-4 py-3 border-b border-border"><h3 className="text-sm font-semibold text-foreground">Kết quả các môn học</h3><p className="text-xs text-muted-foreground mt-1">Hiển thị kết quả cao nhất của mỗi môn để theo dõi tiến độ, không cộng trùng tín chỉ.</p></div>
+        <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="border-b border-border bg-muted/20">{["Mã môn học", "Tên môn học", "Tín chỉ", "Điểm tổng kết", "Điểm chữ", "Số lần có điểm", "Tín chỉ tích lũy", "Trạng thái"].map(h => <th key={h} className="px-3 py-2 text-left text-muted-foreground font-medium whitespace-nowrap">{h}</th>)}</tr></thead>
+          <tbody className="divide-y divide-border">{results.map(g => <tr key={g.maMH} className={g.passed ? "bg-emerald-50/50 dark:bg-emerald-900/10" : ""}>
+            <td className="px-3 py-3 font-mono">{g.maMH}</td><td className="px-3 py-3 font-medium">{g.tenMH || g.maMH}<span className="block text-[11px] text-muted-foreground mt-1">Lớp: {g.maLHP}</span></td><td className="px-3 py-3">{g.soTinChi}</td><td className="px-3 py-3 font-bold">{g.diemTongKet.toFixed(1)}</td><td className="px-3 py-3"><span className={`px-2 py-0.5 rounded font-bold ${xlColor(g.xepLoai)}`}>{g.xepLoai || "Chưa xếp loại"}</span></td><td className="px-3 py-3">{g.attempts}</td><td className="px-3 py-3 font-semibold">{g.passed ? g.soTinChi : 0}</td><td className="px-3 py-3"><span className={`px-2 py-0.5 rounded font-medium whitespace-nowrap ${g.passed ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700"}`}>{g.passed ? "Đạt" : "Không đạt"}</span></td>
+          </tr>)}</tbody></table></div>
+        {results.length === 0 && <div className="py-8 text-center text-xs text-muted-foreground">{unresolved ? "Chưa có kết quả đối chiếu được." : "Chưa có kết quả học tập."}</div>}
       </div>
     </div>
   );
@@ -1126,7 +1105,11 @@ export function StudentNotifications({ user }: { user: AppUser }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    notificationAPI.getAll().then(setNotifications).catch(console.error).finally(() => setLoading(false));
+    let active = true;
+    const refresh = () => notificationAPI.getAll().then(rows => { if (active) setNotifications(rows); }).catch(console.error).finally(() => { if (active) setLoading(false); });
+    refresh();
+    const timer = setInterval(refresh, 15000);
+    return () => { active = false; clearInterval(timer); };
   }, []);
 
   if (loading) return <Spinner />;
@@ -1177,10 +1160,10 @@ export function StudentNotifications({ user }: { user: AppUser }) {
                     )}
                   </div>
                   <span style={{ fontSize: "11px" }} className="text-muted-foreground shrink-0">
-                    {n.createdAt ? new Date(n.createdAt).toLocaleDateString("vi-VN") : ""}
+                    {n.createdAt ? (n.createdAt.includes("T") ? new Date(n.createdAt).toLocaleString("vi-VN") : new Date(n.createdAt).toLocaleDateString("vi-VN")) : ""}
                   </span>
                 </div>
-                <p style={{ fontSize: "12px" }} className="text-muted-foreground mt-1">{n.content}</p>
+                <p style={{ fontSize: "12px" }} className="text-muted-foreground mt-1 whitespace-pre-line">{n.content}</p>
               </div>
             </div>
           </div>

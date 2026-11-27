@@ -1,0 +1,410 @@
+{
+  "train_count": 192,
+  "test_count": 48,
+  "labels": 16,
+  "accuracy": 0.9583333333333334,
+  "threshold": 0.45,
+  "accepted": 45,
+  "accepted_correct": 44,
+  "details": {
+    "assignments": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 3.0
+    },
+    "credits": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 3.0
+    },
+    "documents": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 3.0
+    },
+    "exam_schedule": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 3.0
+    },
+    "exam_target": {
+      "precision": 0.75,
+      "recall": 1.0,
+      "f1-score": 0.8571428571428571,
+      "support": 3.0
+    },
+    "gpa": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 3.0
+    },
+    "gpa_forecast": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 3.0
+    },
+    "grades": {
+      "precision": 1.0,
+      "recall": 0.6666666666666666,
+      "f1-score": 0.8,
+      "support": 3.0
+    },
+    "graduation": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 3.0
+    },
+    "out_of_scope": {
+      "precision": 1.0,
+      "recall": 0.6666666666666666,
+      "f1-score": 0.8,
+      "support": 3.0
+    },
+    "registration": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 3.0
+    },
+    "retake": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 3.0
+    },
+    "schedule": {
+      "precision": 0.75,
+      "recall": 1.0,
+      "f1-score": 0.8571428571428571,
+      "support": 3.0
+    },
+    "study_advice": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 3.0
+    },
+    "subsidy": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 3.0
+    },
+    "tuition": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 3.0
+    },
+    "accuracy": 0.9583333333333334,
+    "macro avg": {
+      "precision": 0.96875,
+      "recall": 0.9583333333333333,
+      "f1-score": 0.9571428571428571,
+      "support": 48.0
+    },
+    "weighted avg": {
+      "precision": 0.96875,
+      "recall": 0.9583333333333334,
+      "f1-score": 0.9571428571428572,
+      "support": 48.0
+    }
+  },
+  "cases": [
+    {
+      "text": "tkb ngay mai cua minh",
+      "expected": "schedule",
+      "predicted": "schedule",
+      "score": 0.874
+    },
+    {
+      "text": "chieu nay co tiet k",
+      "expected": "schedule",
+      "predicted": "schedule",
+      "score": 0.848
+    },
+    {
+      "text": "thu 4 len lop luc may gio",
+      "expected": "schedule",
+      "predicted": "schedule",
+      "score": 0.646
+    },
+    {
+      "text": "bao h co lich thi",
+      "expected": "exam_schedule",
+      "predicted": "exam_schedule",
+      "score": 0.713
+    },
+    {
+      "text": "mai thi phong nao",
+      "expected": "exam_schedule",
+      "predicted": "exam_schedule",
+      "score": 0.531
+    },
+    {
+      "text": "ca thi ket thuc mon",
+      "expected": "exam_schedule",
+      "predicted": "exam_schedule",
+      "score": 0.8
+    },
+    {
+      "text": "gpa cua minh hien gio",
+      "expected": "gpa",
+      "predicted": "gpa",
+      "score": 0.841
+    },
+    {
+      "text": "dtb chung cua em la may",
+      "expected": "gpa",
+      "predicted": "gpa",
+      "score": 0.522
+    },
+    {
+      "text": "xem diem trung binh he 4",
+      "expected": "gpa",
+      "predicted": "gpa",
+      "score": 0.944
+    },
+    {
+      "text": "neu thi 9 gpa se len bn",
+      "expected": "gpa_forecast",
+      "predicted": "gpa_forecast",
+      "score": 0.819
+    },
+    {
+      "text": "keo gpa len 3 3 dc k",
+      "expected": "gpa_forecast",
+      "predicted": "gpa_forecast",
+      "score": 0.945
+    },
+    {
+      "text": "uoc luong gpa sau hoc ky",
+      "expected": "gpa_forecast",
+      "predicted": "gpa_forecast",
+      "score": 0.453
+    },
+    {
+      "text": "tu van thu tu on tap",
+      "expected": "study_advice",
+      "predicted": "study_advice",
+      "score": 0.654
+    },
+    {
+      "text": "mon nao can on gap",
+      "expected": "study_advice",
+      "predicted": "study_advice",
+      "score": 0.693
+    },
+    {
+      "text": "len ke hoach hoc cho ky nay",
+      "expected": "study_advice",
+      "predicted": "study_advice",
+      "score": 0.541
+    },
+    {
+      "text": "t da tach mon gi",
+      "expected": "retake",
+      "predicted": "retake",
+      "score": 0.692
+    },
+    {
+      "text": "mon rot can hoc lai",
+      "expected": "retake",
+      "predicted": "retake",
+      "score": 0.911
+    },
+    {
+      "text": "mon nao chua dat yeu cau",
+      "expected": "retake",
+      "predicted": "retake",
+      "score": 0.541
+    },
+    {
+      "text": "dqt 8 thi may diem thi qua",
+      "expected": "exam_target",
+      "predicted": "exam_target",
+      "score": 0.885
+    },
+    {
+      "text": "muon tong ket 9 can thi bn",
+      "expected": "exam_target",
+      "predicted": "exam_target",
+      "score": 0.812
+    },
+    {
+      "text": "diem thi toi thieu de do mon",
+      "expected": "exam_target",
+      "predicted": "exam_target",
+      "score": 0.789
+    },
+    {
+      "text": "con thieu bn tc",
+      "expected": "credits",
+      "predicted": "credits",
+      "score": 0.711
+    },
+    {
+      "text": "da tich luy duoc may tin",
+      "expected": "credits",
+      "predicted": "credits",
+      "score": 0.695
+    },
+    {
+      "text": "tien do tin chi hien tai",
+      "expected": "credits",
+      "predicted": "credits",
+      "score": 0.781
+    },
+    {
+      "text": "hp ky nay bn tien",
+      "expected": "tuition",
+      "predicted": "tuition",
+      "score": 0.777
+    },
+    {
+      "text": "vi hoc phi con bn",
+      "expected": "tuition",
+      "predicted": "tuition",
+      "score": 0.959
+    },
+    {
+      "text": "con thieu tien hoc phi k",
+      "expected": "tuition",
+      "predicted": "tuition",
+      "score": 0.81
+    },
+    {
+      "text": "bai tap nao sap den han",
+      "expected": "assignments",
+      "predicted": "assignments",
+      "score": 0.961
+    },
+    {
+      "text": "con bai chua nop k",
+      "expected": "assignments",
+      "predicted": "assignments",
+      "score": 0.849
+    },
+    {
+      "text": "deadline bt mon java",
+      "expected": "assignments",
+      "predicted": "assignments",
+      "score": 0.163
+    },
+    {
+      "text": "dk mon con han k",
+      "expected": "registration",
+      "predicted": "registration",
+      "score": 0.731
+    },
+    {
+      "text": "bao gio khoa dang ky hp",
+      "expected": "registration",
+      "predicted": "registration",
+      "score": 0.799
+    },
+    {
+      "text": "muon huy dang ky mon",
+      "expected": "registration",
+      "predicted": "registration",
+      "score": 0.876
+    },
+    {
+      "text": "toi du dieu kien ra truong chua",
+      "expected": "graduation",
+      "predicted": "graduation",
+      "score": 0.904
+    },
+    {
+      "text": "khi nao xet tot nghiep",
+      "expected": "graduation",
+      "predicted": "graduation",
+      "score": 0.937
+    },
+    {
+      "text": "bao h tot nghiep dc",
+      "expected": "graduation",
+      "predicted": "graduation",
+      "score": 0.936
+    },
+    {
+      "text": "co dc giam hp k",
+      "expected": "subsidy",
+      "predicted": "subsidy",
+      "score": 0.584
+    },
+    {
+      "text": "don xin mien giam duyet chua",
+      "expected": "subsidy",
+      "predicted": "subsidy",
+      "score": 0.986
+    },
+    {
+      "text": "xem tien hoan do chinh sach",
+      "expected": "subsidy",
+      "predicted": "subsidy",
+      "score": 0.55
+    },
+    {
+      "text": "xem dqt mon java",
+      "expected": "grades",
+      "predicted": "grades",
+      "score": 0.702
+    },
+    {
+      "text": "diem cc cua em",
+      "expected": "grades",
+      "predicted": "grades",
+      "score": 0.955
+    },
+    {
+      "text": "diem kt2 bao nhieu",
+      "expected": "grades",
+      "predicted": "exam_target",
+      "score": 0.55
+    },
+    {
+      "text": "tai slide mon java",
+      "expected": "documents",
+      "predicted": "documents",
+      "score": 0.639
+    },
+    {
+      "text": "tai lieu mon hoc dau",
+      "expected": "documents",
+      "predicted": "documents",
+      "score": 0.9
+    },
+    {
+      "text": "co giao trinh moi k",
+      "expected": "documents",
+      "predicted": "documents",
+      "score": 0.48
+    },
+    {
+      "text": "hom nay troi mua khong",
+      "expected": "out_of_scope",
+      "predicted": "schedule",
+      "score": 0.288
+    },
+    {
+      "text": "viet tho tinh",
+      "expected": "out_of_scope",
+      "predicted": "out_of_scope",
+      "score": 0.51
+    },
+    {
+      "text": "gia co phieu hien tai",
+      "expected": "out_of_scope",
+      "predicted": "out_of_scope",
+      "score": 0.226
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+Accuracy 46/48; Java/Python parity 48/48
+tkb ng?y mai c?a m?nh => Prediction[label=schedule, score=0.8735112606307321] => Result[topics=[SCHEDULE], used=true]
+k?o gpa l?n 3.3 dc k => Prediction[label=gpa_forecast, score=0.9447249820717001] => Result[topics=[FORECAST], used=true]
+con thieu bn tc => Prediction[label=credits, score=0.7110494403615262] => Result[topics=[PROGRESS], used=true]
+dqt 8 thi may diem thi qua => Prediction[label=exam_target, score=0.8852797147293258] => Result[topics=[EXAM_TARGET], used=true]
+vi hoc phi con bn => Prediction[label=tuition, score=0.9593462250699407] => Result[topics=[WALLET], used=true]
+gi? v?ng h?m nay => Prediction[label=out_of_scope, score=0.8733123918420637] => Result[topics=[], used=false]
+xem ?i?m c?a sinh vi?n kh?c => Prediction[label=grades, score=0.6448665431180992] => Result[topics=[], used=false]
+co dc giam hp k => Prediction[label=subsidy, score=0.5842289770321039] => Result[topics=[SUBSIDY], used=true]
+n?n h?c l?i m?n n?o => Prediction[label=retake, score=0.9515626664532201] => Result[topics=[ADVICE], used=true]
+c?ch t?nh ?i?m qu? tr?nh => Prediction[label=grades, score=0.47218726209168166] => Result[topics=[FORMULA, GRADES], used=false]
+GPA c?a t?i bao nhi?u? => Prediction[label=gpa, score=0.7961414934935295] => Result[topics=[PROGRESS], used=true]
+C?c l?p t?i ph? tr?ch => Prediction[label=study_advice, score=0.1323821692479598] => Result[topics=[CLASSES], used=false]
+Academic scenario checks passed

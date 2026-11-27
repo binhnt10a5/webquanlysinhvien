@@ -1,4 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { toast } from "sonner";
+import { supportChat, streamChat, signalChatUpdate, CHAT_UPDATE, setChatConnected } from "./services/supportChat";
 import type { AppRole } from "./services/api";
 import { notificationAPI } from "./services/api";
 type UserRole = AppRole;
@@ -115,14 +117,42 @@ export function Layout({ role, userName, view, onViewChange, onLogout, children 
   const [collapsed, setCollapsed] = useState(false);
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem("dark_mode") === "1");
   const [unreadCount, setUnreadCount] = useState(0);
+  const [chatUnread, setChatUnread] = useState(0);
+  const chatView = useRef(view); chatView.current = view;
+  const goToChat = useRef(onViewChange); goToChat.current = onViewChange;
   const nav = getNav(role);
+
+  useEffect(() => {
+    if (!["student", "teacher", "training"].includes(role)) return;
+    const controller = new AbortController();
+    let previous: number | null = null, version = 0;
+    const refresh = async () => {
+      const seq = ++version;
+      try {
+        const unread = await supportChat.unread();
+        if (controller.signal.aborted || seq !== version) return;
+        setChatUnread(unread);
+        if (previous !== null && unread > previous && chatView.current !== "chat-inbox") {
+          toast.info("Bạn có tin nhắn hỗ trợ mới", { description: `${unread} tin nhắn chưa đọc`, action: { label: "Mở hộp thư", onClick: () => goToChat.current("chat-inbox") } });
+        }
+        previous = unread;
+      } catch { /* Preserve last known count during a temporary outage. */ }
+    };
+    const tick = () => signalChatUpdate();
+    window.addEventListener(CHAT_UPDATE, refresh);
+    void refresh();
+    // Poll as a fallback if a proxy buffers SSE or the connection drops.
+    const timer = setInterval(tick, 10000);
+    void streamChat(controller.signal, tick, setChatConnected);
+    return () => { controller.abort(); setChatConnected(false); clearInterval(timer); window.removeEventListener(CHAT_UPDATE, refresh); };
+  }, [role, userName]);
 
   useEffect(() => {
     const update = () => {
       notificationAPI.getUnreadCount().then(n => setUnreadCount(typeof n === "number" ? n : 0)).catch(() => {});
     };
     update();
-    const timer = setInterval(update, 30000);
+    const timer = setInterval(update, 15000);
     return () => clearInterval(timer);
   }, [role]);
 
@@ -161,6 +191,9 @@ export function Layout({ role, userName, view, onViewChange, onLogout, children 
                     title={collapsed ? item.label : undefined}>
                     <span className={active ? "text-violet-300" : ""}>{item.icon}</span>
                     {!collapsed && <span style={{ fontSize: "12px", fontWeight: active ? 600 : 400 }} className="truncate">{item.label}</span>}
+                    {item.view === "chat-inbox" && chatUnread > 0 && (
+                      <span aria-label={`${chatUnread} tin nhắn chưa đọc`} className={`${collapsed ? "absolute -top-1 -right-1" : "ml-auto"} bg-rose-500 text-white rounded-full px-1.5 py-0.5`} style={{ fontSize: "9px", fontWeight: 700 }}>{chatUnread > 99 ? "99+" : chatUnread}</span>
+                    )}
                     {!collapsed && item.view === "notifications" && unreadCount > 0 && (
                       <span className="ml-auto bg-rose-500 text-white rounded-full px-1.5 py-0.5" style={{ fontSize: "9px", fontWeight: 700 }}>{unreadCount}</span>
                     )}

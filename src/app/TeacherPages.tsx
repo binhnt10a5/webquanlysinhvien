@@ -54,7 +54,7 @@ export function TeacherDashboard({ user }: { user: AppUser }) {
   useEffect(() => {
     Promise.all([
       dashboardAPI.getTeacherStats().then(setStats).catch(console.error),
-      classSectionAPI.getAll({ maGV: user.refId }).then(setSections).catch(console.error),
+      classSectionAPI.getAll({ maGV: user.refId, currentOnly: true }).then(setSections).catch(console.error),
       scheduleAPI.getMySchedule().then(setSchedule).catch(console.error),
       profileAPI.get().then(setProfile).catch(console.error),
     ]).finally(() => setLoading(false));
@@ -73,7 +73,7 @@ export function TeacherDashboard({ user }: { user: AppUser }) {
     { label: "Lớp Học Phần Đang Dạy", val: stats?.classCount ?? sections.length, icon: <BookOpen className="w-5 h-5" />, color: "text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 dark:text-emerald-400 border-emerald-100 dark:border-emerald-900/50" },
     { label: "Tổng Số Học Viên", val: stats?.totalStudents ?? "—", icon: <Users className="w-5 h-5" />, color: "text-blue-600 bg-blue-50 dark:bg-blue-950/40 dark:text-blue-400 border-blue-100 dark:border-blue-900/50" },
     { label: "Lịch Giảng Hôm Nay", val: stats?.todaySessionCount ?? 0, icon: <Calendar className="w-5 h-5" />, color: "text-orange-600 bg-orange-50 dark:bg-orange-950/40 dark:text-orange-400 border-orange-100 dark:border-orange-900/50" },
-    { label: "Điểm Chờ Phê Duyệt", val: stats?.pendingGradeCount ?? 0, icon: <Award className="w-5 h-5" />, color: "text-amber-600 bg-amber-50 dark:bg-amber-950/40 dark:text-amber-400 border-amber-100 dark:border-amber-900/50" },
+    { label: "Chưa đủ điểm quá trình", val: stats?.pendingGradeCount ?? 0, icon: <Award className="w-5 h-5" />, color: "text-amber-600 bg-amber-50 dark:bg-amber-950/40 dark:text-amber-400 border-amber-100 dark:border-amber-900/50" },
   ];
 
   return (
@@ -280,7 +280,7 @@ export function MyClasses({ user }: { user: AppUser }) {
   const [studentsLoading, setStudentsLoading] = useState(false);
 
   useEffect(() => {
-    classSectionAPI.getAll({ maGV: user.refId })
+    classSectionAPI.getAll({ maGV: user.refId, currentOnly: true })
       .then(secs => { setSections(secs); })
       .catch(console.error)
       .finally(() => setLoading(false));
@@ -311,7 +311,7 @@ export function MyClasses({ user }: { user: AppUser }) {
 
   return (
     <div className="space-y-4">
-      <h2 style={{ fontSize: "15px", fontWeight: 700 }} className="text-foreground">Lớp học phần của tôi</h2>
+      <h2 style={{ fontSize: "15px", fontWeight: 700 }} className="text-foreground">Lớp học phần hiện hành của tôi</h2>
 
       <div className="grid grid-cols-3 gap-4">
         {/* Section list */}
@@ -322,7 +322,7 @@ export function MyClasses({ user }: { user: AppUser }) {
               <button key={s.maLHP} onClick={() => { setSelectedSection(s.maLHP); setSearch(""); setStudents([]); }}
                 className={`w-full text-left p-3 rounded-xl border transition-all ${active ? "border-emerald-400 bg-emerald-50 dark:bg-emerald-900/20" : "border-border bg-card hover:border-emerald-200"}`}>
                 <p style={{ fontSize: "13px", fontWeight: 700 }} className="text-foreground">{s.maLHP}</p>
-                <p style={{ fontSize: "11px" }} className="text-muted-foreground">{s.maMH}</p>
+                <p style={{ fontSize: "11px" }} className="text-muted-foreground">{s.tenMH ?? s.maMH}</p>
                 <p style={{ fontSize: "10px" }} className="text-muted-foreground mt-0.5">{s.siSoHienTai ?? 0} SV · {s.phongHoc ?? "—"}</p>
               </button>
             );
@@ -402,7 +402,7 @@ export function AttendanceManager({ user }: { user: AppUser }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    classSectionAPI.getAll({ maGV: user.refId })
+    classSectionAPI.getAll({ maGV: user.refId, currentOnly: true })
       .then(secs => {
         setSections(secs);
         if (secs.length > 0) setSectionId(secs[0].maLHP);
@@ -572,250 +572,35 @@ export function AttendanceManager({ user }: { user: AppUser }) {
 // ─── Grade Input ───────────────────────────────────────────────────────────────
 
 export function GradeInput({ user }: { user: AppUser }) {
-  const [sections, setSections] = useState<ClassSectionDTO[]>([]);
-  const [sectionId, setSectionId] = useState("");
-  const [grades, setGrades] = useState<GradeDTO[]>([]);
-  const [students, setStudents] = useState<StudentDTO[]>([]);
-  const [localGrades, setLocalGrades] = useState<Record<string, { qt: string; thi: string }>>({});
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    classSectionAPI.getAll({ maGV: user.refId })
-      .then(secs => {
-        setSections(secs);
-        if (secs.length > 0) setSectionId(secs[0].maLHP);
-      })
-      .catch(console.error)
-      .finally(() => setLoading(false));
-  }, [user.refId]);
-
-  useEffect(() => {
-    if (!sectionId) return;
-    setLocalGrades({});
-    Promise.all([
-      gradeAPI.getByClass(sectionId).then(setGrades),
-      registrationAPI.getByClass(sectionId)
-        .then(regs => {
-          const ids = regs.map(r => r.maSV).filter(Boolean) as string[];
-          return Promise.all(ids.map(id => studentAPI.getById(id)));
-        })
-        .then(setStudents),
-    ]).catch(console.error);
-  }, [sectionId]);
-
-  if (loading) return <Spinner />;
-
-  const sec = sections.find(s => s.maLHP === sectionId);
-  const locked = sec?.gradesLocked ?? false;
-
-  const getQT = (g: GradeDTO) => localGrades[g.maSV]?.qt ?? (g.diemQT != null ? String(g.diemQT) : "");
-  const getThi = (g: GradeDTO) => localGrades[g.maSV]?.thi ?? (g.diemThi != null ? String(g.diemThi) : "");
-
-  const previewTK = (g: GradeDTO): number | null => {
-    const qt = parseFloat(localGrades[g.maSV]?.qt ?? String(g.diemQT ?? ""));
-    const thi = parseFloat(localGrades[g.maSV]?.thi ?? String(g.diemThi ?? ""));
-    if (isNaN(qt) || isNaN(thi)) return null;
-    return Math.round((qt * 0.4 + thi * 0.6) * 10) / 10;
-  };
-
-  const handleInput = (maSV: string, field: "qt" | "thi", raw: string) => {
-    const val = raw.replace(/[^0-9.]/g, "");
-    if (val !== "" && (parseFloat(val) < 0 || parseFloat(val) > 10)) return;
-    setLocalGrades(prev => ({ ...prev, [maSV]: { ...prev[maSV] ?? {}, [field]: val } }));
-  };
-
-  const handleTabKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Tab") {
-      e.preventDefault();
-      const allInputs = document.querySelectorAll<HTMLInputElement>(".grade-input-field");
-      const currentIdx = Array.from(allInputs).findIndex(el => el === e.currentTarget);
-      const nextEl = allInputs[currentIdx + 1];
-      if (nextEl) nextEl.focus();
-    }
-  };
-
-  const handleSave = async () => {
-    const batchGrades = students.map(student => {
-      const g = grades.find(grade => grade.maSV === student.maSV) || {};
-      const qtStr = localGrades[student.maSV]?.qt ?? (g.diemQT != null ? String(g.diemQT) : "");
-      const thiStr = localGrades[student.maSV]?.thi ?? (g.diemThi != null ? String(g.diemThi) : "");
-      const qt = parseFloat(qtStr);
-      const thi = parseFloat(thiStr);
-      return {
-        maSV: student.maSV,
-        diemQT: !isNaN(qt) ? qt : g.diemQT,
-        diemThi: !isNaN(thi) ? thi : g.diemThi,
-      };
-    });
-    try {
-      await gradeAPI.saveBatch(sectionId, batchGrades);
-      setLocalGrades({});
-      const updated = await gradeAPI.getByClass(sectionId);
-      setGrades(updated);
-      toast.success(`Đã lưu điểm cho ${batchGrades.length} sinh viên!`);
-    } catch (e: any) {
-      toast.error(e.message ?? "Không thể lưu điểm");
-    }
-  };
-
-  const handleLock = async () => {
-    if (!confirm(`Xác nhận khóa điểm lớp ${sec?.maLHP}? Sau khi khóa không thể sửa.`)) return;
-    try {
-      await handleSave();
-      await gradeAPI.lock(sectionId);
-      const secs = await classSectionAPI.getAll({ maGV: user.refId });
-      setSections(secs);
-      toast.success(`Đã khóa điểm lớp ${sec?.maLHP}`);
-    } catch (e: any) {
-      toast.error(e.message ?? "Không thể khóa điểm");
-    }
-  };
-
-  const stats = {
-    total: students.length,
-    hasQT: grades.filter(g => g.diemQT != null).length,
-    hasThi: grades.filter(g => g.diemThi != null).length,
-    hasTK: grades.filter(g => g.diemTongKet != null).length,
-  };
-
-  const studentMap = Object.fromEntries(students.map(s => [s.maSV, s]));
-
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h2 style={{ fontSize: "15px", fontWeight: 700 }} className="text-foreground">Nhập điểm</h2>
-        {!locked && (
-          <div className="flex items-center gap-2">
-            <button onClick={handleSave} className="flex items-center gap-1.5 px-3 py-1.5 bg-primary text-primary-foreground rounded-lg hover:opacity-90 transition" style={{ fontSize: "12px", fontWeight: 600 }}>
-              <Save className="w-3.5 h-3.5" /> Lưu điểm
-            </button>
-            <button onClick={handleLock} className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-600 text-white rounded-lg hover:opacity-90 transition" style={{ fontSize: "12px", fontWeight: 600 }}>
-              <Lock className="w-3.5 h-3.5" /> Khóa điểm
-            </button>
-          </div>
-        )}
-      </div>
-
-      <div className="flex items-center gap-3">
-        <select value={sectionId} onChange={e => { setSectionId(e.target.value); setLocalGrades({}); }}
-          className="px-2.5 py-1.5 bg-background border border-border rounded-lg text-foreground" style={{ fontSize: "12px" }}>
-          {sections.map(s => <option key={s.maLHP} value={s.maLHP}>{s.maLHP} — {s.maMH}</option>)}
-        </select>
-        {locked && (
-          <span className="flex items-center gap-1.5 px-2.5 py-1.5 bg-muted rounded-lg text-muted-foreground" style={{ fontSize: "12px" }}>
-            <Lock className="w-3.5 h-3.5" /> Đã khóa điểm
-          </span>
-        )}
-      </div>
-
-      {/* Stats bar */}
-      <div className="grid grid-cols-4 gap-3">
-        {[
-          { label: "Tổng SV", val: stats.total },
-          { label: "Có ĐQT", val: stats.hasQT },
-          { label: "Có ĐThi", val: stats.hasThi },
-          { label: "Có ĐTK", val: stats.hasTK },
-        ].map(s => (
-          <div key={s.label} className="bg-card border border-border rounded-lg px-3 py-2 flex items-center justify-between">
-            <span style={{ fontSize: "12px" }} className="text-muted-foreground">{s.label}</span>
-            <span style={{ fontSize: "16px", fontWeight: 700 }} className="text-foreground">{s.val}</span>
-          </div>
-        ))}
-      </div>
-
-      <div className="bg-card rounded-xl border border-border overflow-hidden">
-        <div className="px-4 py-2.5 border-b border-border bg-muted/20 flex items-center gap-2">
-          <p style={{ fontSize: "11px" }} className="text-muted-foreground">
-            {sec?.maMH} · ĐTK = ĐQT × 40% + ĐThi × 60%
-          </p>
-          {!locked && (
-            <span style={{ fontSize: "10px" }} className="text-muted-foreground ml-auto">Tab để chuyển ô</span>
-          )}
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full" style={{ fontSize: "12px" }}>
-            <thead>
-              <tr className="border-b border-border">
-                {["#", "MSSV", "Họ tên", "Lớp", "ĐQT (40%)", "ĐThi (60%)", "ĐTK", "Xếp loại"].map(h => (
-                  <th key={h} className="px-3 py-2.5 text-left text-muted-foreground font-medium" style={{ fontSize: "11px" }}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {students.map((student, i) => {
-                const g = grades.find(grade => grade.maSV === student.maSV) || {
-                  maSV: student.maSV,
-                  maLHP: sectionId,
-                  diemQT: null,
-                  diemThi: null,
-                  diemTongKet: null,
-                  xepLoai: null
-                };
-                const tk = previewTK(g);
-                const displayTK = tk ?? g.diemTongKet;
-                const qtVal = getQT(g);
-                const thiVal = getThi(g);
-                return (
-                  <tr key={student.maSV} className="hover:bg-muted/10">
-                    <td className="px-3 py-2 text-muted-foreground" style={{ fontSize: "11px" }}>{i + 1}</td>
-                    <td className="px-3 py-2 font-mono text-muted-foreground" style={{ fontSize: "11px" }}>{student.maSV}</td>
-                    <td className="px-3 py-2 font-medium text-foreground">{student.hoTen}</td>
-                    <td className="px-3 py-2 text-muted-foreground">{student.maLop ?? "—"}</td>
-                    <td className="px-3 py-2">
-                      {locked ? (
-                        <span className={`font-medium ${g.diemQT != null && g.diemQT < 5 ? "text-red-600" : "text-foreground"}`}>{g.diemQT?.toFixed(1) ?? "—"}</span>
-                      ) : (
-                        <input
-                          type="text" inputMode="decimal"
-                          value={qtVal}
-                          onChange={e => handleInput(student.maSV, "qt", e.target.value)}
-                          onKeyDown={handleTabKey}
-                          placeholder="0–10"
-                          className="grade-input-field w-16 px-2 py-1 bg-background border border-border rounded text-foreground text-center focus:outline-none focus:ring-1 focus:ring-primary"
-                          style={{ fontSize: "12px" }}
-                        />
-                      )}
-                    </td>
-                    <td className="px-3 py-2">
-                      {locked ? (
-                        <span className={`font-medium ${g.diemThi != null && g.diemThi < 5 ? "text-red-600" : "text-foreground"}`}>{g.diemThi?.toFixed(1) ?? "—"}</span>
-                      ) : (
-                        <input
-                          type="text" inputMode="decimal"
-                          value={thiVal}
-                          onChange={e => handleInput(student.maSV, "thi", e.target.value)}
-                          onKeyDown={handleTabKey}
-                          placeholder="0–10"
-                          className="grade-input-field w-16 px-2 py-1 bg-background border border-border rounded text-foreground text-center focus:outline-none focus:ring-1 focus:ring-primary"
-                          style={{ fontSize: "12px" }}
-                        />
-                      )}
-                    </td>
-                    <td className="px-3 py-2 text-center">
-                      {displayTK != null ? (
-                        <span className={`font-bold text-sm ${displayTK < 5 ? "text-red-600" : displayTK >= 8 ? "text-emerald-600" : "text-foreground"}`}>{displayTK.toFixed(1)}</span>
-                      ) : (
-                        <span className="text-muted-foreground">—</span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2">
-                      {g.xepLoai && <span className={`px-2 py-0.5 rounded font-bold text-xs ${xlBadge(g.xepLoai)}`}>{g.xepLoai}</span>}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          {students.length === 0 && (
-            <div className="py-8 text-center text-muted-foreground" style={{ fontSize: "12px" }}>Không có sinh viên trong lớp</div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
+  const [sections,setSections]=useState<ClassSectionDTO[]>([]);
+  const [sectionId,setSectionId]=useState("");
+  const [students,setStudents]=useState<StudentDTO[]>([]);
+  const [grades,setGrades]=useState<GradeDTO[]>([]);
+  const [draft,setDraft]=useState<Record<string,{cc:string; tests:string[]}>>({});
+  const [loading,setLoading]=useState(true);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  const sec=sections.find(s=>s.maLHP===sectionId);
+  const count=sec?.soTinChi??0;
+  const locked=!!sec?.gradesLocked;
+  useEffect(()=>{let live=true; setLoading(true); classSectionAPI.getAll({maGV:user.refId,currentOnly:true}).then(data=>{if(live){setSections(data);setSectionId(data[0]?.maLHP??"");}}).catch(e=>{if(live)setError(e.message);}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;};},[user.refId]);
+  useEffect(()=>{let live=true;setStudents([]);setGrades([]);setDraft({});if(!sectionId)return;setLoading(true);setError("");Promise.all([gradeAPI.getByClass(sectionId),registrationAPI.getByClass(sectionId).then(regs=>Promise.all([...new Set(regs.map(r=>r.maSV).filter(Boolean) as string[])].map(id=>studentAPI.getById(id))))]).then(([g,sv])=>{if(live){setGrades(g);setStudents(sv);}}).catch(e=>{if(live)setError(e.message);}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;};},[sectionId]);
+  const validCount=Number.isInteger(count)&&count>0&&count<=100;
+  const size=validCount?count:0;
+  function values(id:string){const g=grades.find(x=>x.maSV===id);return draft[id]??{cc:g?.diemChuyenCan==null?"":String(g.diemChuyenCan),tests:Array.from({length:size},(_,i)=>g?.diemKiemTra?.[i]==null?"":String(g.diemKiemTra[i]))};}
+  const parse=(v:string)=>v.trim()===""?null:Number(v);
+  function preview(id:string){const row=values(id);const parts=[parse(row.cc),...row.tests.map(parse)];if(!validCount||parts.some(v=>v==null||!Number.isFinite(v)||v<0||v>10))return null;return Math.round(((parts[0] as number)*.2+parts.slice(1).reduce<number>((sum,v)=>sum+(v as number),0)/size*.8)*10)/10;}
+  function change(id:string,index:number,v:string){const row=values(id);setDraft(old=>({...old,[id]:index<0?{...row,cc:v}:{...row,tests:row.tests.map((x,i)=>i===index?v:x)}}));}
+  async function save(){if(!sectionId||!validCount||locked||loading||busy)return;setBusy(true);try{const rows=Object.keys(draft).map(maSV=>{const row=values(maSV);return {maSV,diemChuyenCan:parse(row.cc),diemKiemTra:row.tests.map(parse)};});if(!rows.length){toast.info("Chưa có thay đổi điểm");return;}if(rows.some(r=>[r.diemChuyenCan,...r.diemKiemTra].some(v=>v!==null&&(!Number.isFinite(v)||v<0||v>10))))throw new Error("Điểm phải từ 0 đến 10");await gradeAPI.saveProcess(sectionId,rows);setGrades(await gradeAPI.getByClass(sectionId));setDraft({});toast.success("Đã lưu điểm quá trình. Sinh viên có thể xem điểm.");}catch(e:any){toast.error(e.message??"Không thể lưu điểm");}finally{setBusy(false);}}
+  async function lock(){if(Object.keys(draft).length){toast.error("Vui lòng lưu điểm trước khi khóa");return;}if(!confirm("Khóa điểm quá trình? Chỉ phòng đào tạo có thể mở lại."))return;setBusy(true);try{await gradeAPI.lock(sectionId);setSections(old=>old.map(s=>s.maLHP===sectionId?{...s,gradesLocked:true}:s));toast.success("Đã khóa điểm quá trình");}catch(e:any){toast.error(e.message??"Không thể khóa điểm");}finally{setBusy(false);}}
+  const input=(id:string,i:number,v:string)=><input aria-label={i<0?"Điểm chuyên cần":"Điểm kiểm tra "+(i+1)} type="number" min="0" max="10" step="0.1" placeholder="0–10" value={v} disabled={locked||busy} onChange={e=>change(id,i,e.target.value)} className="w-20 px-2 py-1.5 text-center bg-background border border-border rounded-lg disabled:opacity-60"/>;
+  return <div className="space-y-4">
+    <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-bold text-foreground">Nhập điểm quá trình</h2><p className="text-sm text-muted-foreground">Giảng viên chỉ nhập chuyên cần và điểm kiểm tra. Điểm thi do phòng đào tạo nhập. Điểm cũ chưa có thành phần được giữ nguyên nếu không sửa.</p></div>{sec&&!locked&&<div className="flex gap-2"><button disabled={busy||loading||!validCount||!students.length} onClick={save} className="px-4 py-2 bg-primary text-primary-foreground rounded-lg disabled:opacity-50">{busy?"Đang xử lý...":"Lưu điểm"}</button><button disabled={busy||loading||!students.length} onClick={lock} className="px-4 py-2 bg-rose-600 text-white rounded-lg disabled:opacity-50">Khóa điểm quá trình</button></div>}</div>
+    <div className="flex flex-wrap gap-3 items-center"><select className="bg-card border border-border rounded-lg px-3 py-2" value={sectionId} disabled={busy} onChange={e=>{if(Object.keys(draft).length&&!confirm("Bỏ các điểm chưa lưu?"))return;setSectionId(e.target.value);}}><option value="" disabled>Chọn lớp hiện hành</option>{sections.map(s=><option key={s.maLHP} value={s.maLHP}>{s.tenMH??s.maMH} · {s.maLHP}</option>)}</select>{sec&&<span className="text-sm text-muted-foreground">{count||"Chưa rõ"} tín chỉ · {size} bài kiểm tra</span>}{locked&&<span className="text-sm text-rose-600">Đã khóa điểm quá trình</span>}</div>
+    {error&&<div className="p-3 rounded-lg bg-rose-50 text-rose-700">{error}</div>}
+    {loading?<Spinner/>:!sec?<div className="bg-card p-8 rounded-xl text-center text-muted-foreground">Không có lớp học phần hiện hành.</div>:!validCount?<div className="bg-card p-4 text-rose-600">Môn học chưa có số tín chỉ hợp lệ. Vui lòng liên hệ phòng đào tạo.</div>:<><div className="grid grid-cols-2 md:grid-cols-3 gap-3">{[["Tổng sinh viên",students.length],["Đã có điểm quá trình",grades.filter(g=>g.diemQT!=null).length],["Chưa đủ điểm",students.filter(s=>!grades.some(g=>g.maSV===s.maSV&&g.diemQT!=null)).length]].map(([label,v])=><div key={label} className="bg-card border border-border rounded-xl p-3"><p className="text-xs text-muted-foreground">{label}</p><p className="text-xl font-bold">{v}</p></div>)}</div><div className="bg-card border border-border rounded-xl overflow-hidden"><div className="p-3 bg-muted/20 text-sm text-muted-foreground">ĐQT = Chuyên cần × 20% + Trung bình {size} bài kiểm tra × 80% · ĐTK = ĐQT × 50% + Điểm thi × 50%</div><div className="overflow-x-auto"><table className="w-full text-sm whitespace-nowrap"><thead><tr className="border-b border-border bg-muted/20">{["Mã SV","Họ tên","Chuyên cần (20%)",...Array.from({length:size},(_,i)=>`KT ${i+1}`),"ĐQT","Điểm thi","Tổng kết"].map(h=><th key={h} className="px-3 py-3 text-left text-xs font-medium text-muted-foreground">{h}</th>)}</tr></thead><tbody>{students.map(s=>{const g=grades.find(x=>x.maSV===s.maSV);const row=values(s.maSV);const qt=draft[s.maSV]?preview(s.maSV):g?.diemQT??null;return <tr key={s.maSV} className="border-b border-border"><td className="px-3 py-2 font-mono text-xs">{s.maSV}</td><td className="px-3 py-2 font-medium">{s.hoTen}</td><td className="px-3 py-2">{input(s.maSV,-1,row.cc)}</td>{row.tests.map((v,i)=><td key={i} className="px-3 py-2">{input(s.maSV,i,v)}</td>)}<td className="px-3 py-2 font-bold">{qt?.toFixed(1)??"Chưa đủ"}</td><td className="px-3 py-2 text-muted-foreground">{g?.diemThi?.toFixed(1)??"Chưa có"}</td><td className="px-3 py-2 font-bold">{draft[s.maSV]?"Chưa lưu":g?.diemTongKet?.toFixed(1)??"Chưa có"}</td></tr>})}</tbody></table></div>{!students.length&&<p className="p-6 text-center text-muted-foreground">Chưa có sinh viên đăng ký.</p>}</div></>}
+  </div>;
 }
-
-// ─── Student Results ───────────────────────────────────────────────────────────
 
 export function SVResults({ user }: { user: AppUser }) {
   const [sections, setSections] = useState<ClassSectionDTO[]>([]);
@@ -825,7 +610,7 @@ export function SVResults({ user }: { user: AppUser }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    classSectionAPI.getAll({ maGV: user.refId })
+    classSectionAPI.getAll({ maGV: user.refId, currentOnly: true })
       .then(secs => {
         setSections(secs);
         if (secs.length > 0) setSectionId(secs[0].maLHP);
@@ -1064,7 +849,11 @@ export function RoleNotifications({ user }: { user: AppUser }) {
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    load();
+    const timer = setInterval(load, 15000);
+    return () => clearInterval(timer);
+  }, []);
 
   const markAllRead = async () => {
     await notificationAPI.markAllRead().catch(console.error);
@@ -1107,7 +896,7 @@ export function RoleNotifications({ user }: { user: AppUser }) {
                 <div className={`mt-1 w-2 h-2 rounded-full shrink-0 ${isRead ? "bg-muted" : "bg-primary"}`} />
                 <div className="flex-1 min-w-0">
                   <p style={{ fontSize: "13px", fontWeight: isRead ? 400 : 600 }} className="text-foreground">{nn.tieuDe ?? n.title}</p>
-                  <p style={{ fontSize: "12px" }} className="text-muted-foreground mt-1 line-clamp-2">{nn.noiDung ?? n.content}</p>
+                  <p style={{ fontSize: "12px" }} className="text-muted-foreground mt-1 whitespace-pre-line">{nn.noiDung ?? n.content}</p>
                   <p style={{ fontSize: "10px" }} className="text-muted-foreground mt-1">{nn.ngayTao ?? n.createdAt ?? ""}</p>
                 </div>
               </div>

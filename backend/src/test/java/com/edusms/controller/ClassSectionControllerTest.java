@@ -30,7 +30,7 @@ class ClassSectionControllerTest {
         TeacherRepository teachers = mock(TeacherRepository.class);
         SemesterRepository semesters = mock(SemesterRepository.class);
         ClassSectionController controller = new ClassSectionController(classSections, registrations, schedules,
-                grades, attendance, exams, documents, assignments, submissions, courses, teachers, semesters);
+                grades, attendance, exams, documents, assignments, submissions, courses, teachers, semesters, mock(com.edusms.service.ScheduleNotificationService.class));
 
         when(classSections.findAll()).thenReturn(List.of(
                 ClassSection.builder().maLHP("HK104-2024").maMH("MH1").maHK("HK104").khoaHoc(2024).build(),
@@ -40,7 +40,7 @@ class ClassSectionControllerTest {
                 Semester.builder().code("HK104").build(),
                 Semester.builder().code("HK2").build()));
 
-        ResponseEntity<?> response = controller.list("HK104", null, 2024);
+        ResponseEntity<?> response = controller.list("HK104", null, 2024, false);
 
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> data = (List<Map<String, Object>>) ((ApiResponse<?>) response.getBody()).getData();

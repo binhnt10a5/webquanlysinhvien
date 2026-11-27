@@ -2,6 +2,8 @@ package com.edusms.controller;
 import com.edusms.dto.ApiResponse;
 import com.edusms.entity.Semester;
 import com.edusms.repository.*;
+import com.edusms.service.RegistrationDeadlineService;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -48,6 +50,7 @@ public class SemesterController {
     }
 
     @PostMapping
+    @PreAuthorize("hasAnyRole('TRAINING', 'ADMIN')")
     public ResponseEntity<?> create(@RequestBody Semester semester) {
         String dateError = scheduleDateError(semester);
         if (dateError != null) return ResponseEntity.badRequest().body(ApiResponse.error(dateError));
@@ -62,36 +65,53 @@ public class SemesterController {
                     .forEach(s -> { s.setCurrent(false); semesterRepo.save(s); });
             }
         }
+        if (RegistrationDeadlineService.expired(semester.getRegistrationEnd(), RegistrationDeadlineService.today())) semester.setRegistrationLocked(true);
         return ResponseEntity.ok(ApiResponse.ok("Tạo học kỳ thành công", semesterRepo.save(semester)));
     }
 
+    // Use a patch DTO without entity defaults: omitted lock/status fields must stay unchanged.
+    public record SemesterPatch(String code, String name, String academicYear, String status,
+            String startDate, String endDate, String registrationStart, String registrationEnd,
+            Integer khoaHoc, Boolean current, Boolean registrationLocked) {}
+
     @PutMapping("/{id}")
-    public ResponseEntity<?> update(@PathVariable Long id, @RequestBody Semester body) {
+    @PreAuthorize("hasAnyRole('TRAINING', 'ADMIN')")
+    public ResponseEntity<?> update(@PathVariable Long id, @RequestBody SemesterPatch body) {
         return semesterRepo.findById(id).map(s -> {
-            if (body.getCode() != null && !body.getCode().isEmpty()) s.setCode(body.getCode());
-            if (body.getName() != null) s.setName(body.getName());
-            if (body.getAcademicYear() != null) s.setAcademicYear(body.getAcademicYear());
-            if (body.getStatus() != null) s.setStatus(body.getStatus());
-            if (body.getStartDate() != null) s.setStartDate(body.getStartDate());
-            if (body.getEndDate() != null) s.setEndDate(body.getEndDate());
-            if (body.getRegistrationStart() != null) s.setRegistrationStart(body.getRegistrationStart());
-            if (body.getRegistrationEnd() != null) s.setRegistrationEnd(body.getRegistrationEnd());
-            if (body.getKhoaHoc() != null) s.setKhoaHoc(body.getKhoaHoc());
+            String effectiveEnd = body.registrationEnd() != null ? body.registrationEnd() : s.getRegistrationEnd();
+            LocalDate today = RegistrationDeadlineService.today();
+            boolean expired = RegistrationDeadlineService.expired(effectiveEnd, today);
+            boolean wasExpired = RegistrationDeadlineService.expired(s.getRegistrationEnd(), today);
+            if (Boolean.FALSE.equals(body.registrationLocked()) && expired) {
+                return ResponseEntity.badRequest().body(ApiResponse.error("Đã hết hạn đăng ký. Vui lòng gia hạn trước khi mở lại."));
+            }
+            if (body.code() != null && !body.code().isEmpty()) s.setCode(body.code());
+            if (body.name() != null) s.setName(body.name());
+            if (body.academicYear() != null) s.setAcademicYear(body.academicYear());
+            if (body.status() != null) s.setStatus(body.status());
+            if (body.startDate() != null) s.setStartDate(body.startDate());
+            if (body.endDate() != null) s.setEndDate(body.endDate());
+            if (body.registrationStart() != null) s.setRegistrationStart(body.registrationStart());
+            if (body.registrationEnd() != null) s.setRegistrationEnd(body.registrationEnd());
+            if (body.khoaHoc() != null) s.setKhoaHoc(body.khoaHoc());
             String dateError = scheduleDateError(s);
             if (dateError != null) return ResponseEntity.badRequest().body(ApiResponse.error(dateError));
-            if (Boolean.TRUE.equals(body.getCurrent())) {
+            if (Boolean.TRUE.equals(body.current())) {
                 if (s.getKhoaHoc() != null) {
                     semesterRepo.findByKhoaHocAndCurrentTrue(s.getKhoaHoc())
                         .forEach(old -> { if (!old.getId().equals(id)) { old.setCurrent(false); semesterRepo.save(old); } });
                 }
                 s.setCurrent(true);
             }
-            if (body.getRegistrationLocked() != null) s.setRegistrationLocked(body.getRegistrationLocked());
+            if (expired) s.setRegistrationLocked(true);
+            else if (body.registrationLocked() != null) s.setRegistrationLocked(body.registrationLocked());
+            else if (wasExpired) s.setRegistrationLocked(true);
             return ResponseEntity.ok(ApiResponse.ok("Cập nhật thành công", semesterRepo.save(s)));
         }).orElse(ResponseEntity.status(404).body(ApiResponse.error("Không tìm thấy học kỳ")));
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyRole('TRAINING', 'ADMIN')")
     @Transactional
     public ResponseEntity<?> delete(@PathVariable Long id) {
         Semester semester = semesterRepo.findById(id).orElse(null);

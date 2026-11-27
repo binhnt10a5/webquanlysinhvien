@@ -2,6 +2,9 @@ package com.edusms.controller;
 import com.edusms.dto.ApiResponse;
 import com.edusms.entity.*;
 import com.edusms.repository.*;
+import com.edusms.service.ScheduleNotificationService;
+import com.edusms.service.CurrentSemesterRules;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -22,6 +25,7 @@ public class ClassSectionController {
     private final CourseRepository courseRepo;
     private final TeacherRepository teacherRepo;
     private final SemesterRepository semesterRepo;
+    private final ScheduleNotificationService scheduleNotifications;
 
     public ClassSectionController(ClassSectionRepository c, RegistrationRepository r,
                                    ScheduleSessionRepository sr,
@@ -29,18 +33,20 @@ public class ClassSectionController {
                                    ExamScheduleRepository er, DocumentRepository dr,
                                    AssignmentRepository asr, SubmissionRepository sur,
                                    CourseRepository cr, TeacherRepository tr,
-                                   SemesterRepository smr) {
+                                   SemesterRepository smr, ScheduleNotificationService scheduleNotifications) {
         classSectionRepo=c; regRepo=r; scheduleRepo=sr;
         gradeRepo=gr; attendanceRepo=ar; examRepo=er;
         documentRepo=dr; assignmentRepo=asr; submissionRepo=sur;
-        courseRepo=cr; teacherRepo=tr; semesterRepo=smr;
+        courseRepo=cr; teacherRepo=tr; semesterRepo=smr; this.scheduleNotifications=scheduleNotifications;
     }
 
     @GetMapping
     public ResponseEntity<?> list(@RequestParam(required=false) String maHK,
                                    @RequestParam(required=false) String maGV,
-                                   @RequestParam(required=false) Integer khoaHoc) {
+                                   @RequestParam(required=false) Integer khoaHoc,
+                                   @RequestParam(defaultValue="false") boolean currentOnly) {
         List<ClassSection> result = classSectionRepo.findAll();
+        if (currentOnly) { var current = CurrentSemesterRules.codes(semesterRepo.findAllByCurrentTrue()); result = result.stream().filter(c -> current.contains(c.getMaHK())).toList(); }
         if (maHK != null && !maHK.isBlank()) {
             result = result.stream()
                     .filter(cs -> maHK.equals(cs.getMaHK()))
@@ -88,17 +94,27 @@ public class ClassSectionController {
     }
 
     @PostMapping
+    @Transactional
+    @PreAuthorize("hasAnyRole('TRAINING', 'ADMIN')")
     public ResponseEntity<?> create(@RequestBody ClassSection cs) {
         if (classSectionRepo.existsById(cs.getMaLHP()))
             return ResponseEntity.status(409).body(ApiResponse.error("Mã lớp học phần đã tồn tại"));
         ClassSection saved = classSectionRepo.save(cs);
         syncScheduleSession(saved);
+        scheduleNotifications.publish(null, scheduleNotifications.capture(saved));
         return ResponseEntity.ok(ApiResponse.ok("Tạo thành công", saved));
     }
 
     @PutMapping("/{id}")
+    @Transactional
+    @PreAuthorize("hasAnyRole('TRAINING', 'ADMIN', 'HEAD')")
     public ResponseEntity<?> update(@PathVariable String id, @RequestBody ClassSection body) {
         return classSectionRepo.findById(id).map(c -> {
+            var before = scheduleNotifications.capture(c);
+            boolean scheduleChanged = (body.getMaGV() != null && !Objects.equals(c.getMaGV(), body.getMaGV()))
+                || (body.getPhongHoc() != null && !Objects.equals(c.getPhongHoc(), body.getPhongHoc()))
+                || (body.getThu() != null && !Objects.equals(c.getThu(), body.getThu()))
+                || (body.getTietHoc() != null && !Objects.equals(c.getTietHoc(), body.getTietHoc()));
             if (body.getMaGV() != null) c.setMaGV(body.getMaGV());
             if (body.getPhongHoc() != null) c.setPhongHoc(body.getPhongHoc());
             if (body.getThu() != null) c.setThu(body.getThu());
@@ -110,7 +126,19 @@ public class ClassSectionController {
             if (body.getSiSoToiDa() != null) c.setSiSoToiDa(body.getSiSoToiDa());
             if (body.getGradesLocked() != null) c.setGradesLocked(body.getGradesLocked());
             ClassSection updated = classSectionRepo.save(c);
-            syncScheduleSession(updated);
+            if (scheduleChanged) {
+                syncScheduleSession(updated);
+                if (updated.getMaGV() != null) {
+                    String name = teacherRepo.findById(updated.getMaGV()).map(Teacher::getHoTen).orElse(updated.getMaGV());
+                    for (ScheduleSession session : scheduleRepo.findByMaLHP(updated.getMaLHP())) {
+                        if (!Objects.equals(session.getTeacherId(), updated.getMaGV())) {
+                            session.setTeacherId(updated.getMaGV()); session.setTeacher(name);
+                            scheduleRepo.save(session);
+                        }
+                    }
+                }
+                scheduleNotifications.publish(before, scheduleNotifications.capture(updated));
+            }
             return ResponseEntity.ok(ApiResponse.ok("Cập nhật thành công", updated));
         }).orElse(ResponseEntity.status(404).body(ApiResponse.error("Không tìm thấy")));
     }

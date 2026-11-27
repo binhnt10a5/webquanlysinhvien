@@ -1,13 +1,10 @@
 package com.edusms.controller;
 import com.edusms.dto.ApiResponse;
 import com.edusms.entity.Assignment;
-import com.edusms.entity.ClassSection;
-import com.edusms.entity.Semester;
 import com.edusms.entity.Submission;
 import com.edusms.repository.AssignmentRepository;
-import com.edusms.repository.ClassSectionRepository;
-import com.edusms.repository.SemesterRepository;
 import com.edusms.repository.SubmissionRepository;
+import com.edusms.service.CurrentLearningService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -19,14 +16,12 @@ import java.util.Map;
 public class AssignmentController {
     private final AssignmentRepository assignmentRepo;
     private final SubmissionRepository submissionRepo;
-    private final ClassSectionRepository classSectionRepo;
-    private final SemesterRepository semesterRepo;
+    private final CurrentLearningService learning;
     public AssignmentController(AssignmentRepository assignmentRepo, SubmissionRepository submissionRepo,
-                                ClassSectionRepository classSectionRepo, SemesterRepository semesterRepo) {
+                                CurrentLearningService learning) {
         this.assignmentRepo = assignmentRepo;
         this.submissionRepo = submissionRepo;
-        this.classSectionRepo = classSectionRepo;
-        this.semesterRepo = semesterRepo;
+        this.learning = learning;
     }
 
     @GetMapping("/section/{maLHP}")
@@ -80,19 +75,15 @@ public class AssignmentController {
     }
 
     @PostMapping("/{assignmentId}/submit")
+    @PreAuthorize("hasRole('STUDENT')")
     public ResponseEntity<?> submit(@PathVariable Long assignmentId, @RequestBody Map<String, Object> body) {
         String maSV = (String) SecurityContextHolder.getContext().getAuthentication().getDetails();
         return assignmentRepo.findById(assignmentId).map(a -> {
             if ("closed".equalsIgnoreCase(a.getTrangThai())) {
                 return ResponseEntity.badRequest().body(ApiResponse.error("Bài tập đã đóng"));
             }
-            if (a.getMaLHP() != null) {
-                ClassSection section = classSectionRepo.findById(a.getMaLHP()).orElse(null);
-                Semester currentSemester = semesterRepo.findByCurrentTrue().orElse(null);
-                if (section != null && currentSemester != null
-                        && !currentSemester.getCode().equals(section.getMaHK())) {
-                    return ResponseEntity.badRequest().body(ApiResponse.error("Học kỳ đã lưu trữ, không thể nộp bài"));
-                }
+            if (!learning.canSubmit(maSV, a.getMaLHP())) {
+                return ResponseEntity.badRequest().body(ApiResponse.error("Bạn không đăng ký lớp học phần này trong học kỳ hiện tại, không thể nộp bài"));
             }
             LocalDateTime now = LocalDateTime.now();
             boolean muon = a.getDeadline() != null && now.isAfter(a.getDeadline());

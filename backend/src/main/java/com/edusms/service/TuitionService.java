@@ -192,114 +192,110 @@ public class TuitionService {
         int boundedPercent = Math.min(100, Math.max(0, discountPercent));
         BigDecimal refundedAmount = BigDecimal.ZERO;
         Map<String, List<Registration>> registrationsBySemester = new LinkedHashMap<>();
-        List<Tuition> existingTuitions = tuitionRepo.findByMaSV(maSV).stream()
-                .filter(tuition -> allSemesters || application.getMaHK().equals(tuition.getMaHK()))
-                .toList();
-
-        for (Tuition tuition : existingTuitions) {
-            BigDecimal walletOverhang = amountOrZero(tuition.getSoTienDaDongTrongVi())
-                    .subtract(amountOrZero(tuition.getSoTienDaDong())).max(BigDecimal.ZERO);
-            BigDecimal balance = amountOrZero(tuition.getSoDu());
-            BigDecimal duplicateWalletBalance = balance.min(walletOverhang);
-            if (duplicateWalletBalance.signum() > 0) {
-                tuition.setSoDu(balance.subtract(duplicateWalletBalance));
-                tuitionRepo.save(tuition);
-            }
-        }
-
         for (Registration registration : registrationRepo.findByMaSV(maSV)) {
-            if (!allSemesters && !application.getMaHK().equals(registration.getMaHK())) continue;
-            if (registration.getMaHK() == null || registration.getMaHK().isBlank()) continue;
-
-            ClassSection section = classSectionRepo.findById(registration.getMaLHP())
-                    .orElseThrow(() -> new IllegalStateException(
-                            "Không thể áp dụng miễn giảm vì có đăng ký thiếu lớp học phần"));
-            BigDecimal chargedAmount = amountOrZero(registration.getSoTienDaTru());
-            BigDecimal discountedAmount = courseFeeService.calculate(student, section);
-            if (chargedAmount.compareTo(discountedAmount) > 0) {
-                BigDecimal refund = chargedAmount.subtract(discountedAmount);
-                boolean credited = walletService.refundSubsidy(maSV, refund, registration.getMaHK(),
-                        "SUB-" + application.getId() + "-REG-" + registration.getId());
-                if (credited) refundedAmount = refundedAmount.add(refund);
-                registration.setSoTienDaTru(discountedAmount);
-                registrationRepo.save(registration);
-            }
-            registrationsBySemester.computeIfAbsent(registration.getMaHK(), ignored -> new ArrayList<>())
-                    .add(registration);
+            String semester = registration.getMaHK();
+            if (semester == null || semester.isBlank()) continue;
+            if (!allSemesters && !application.getMaHK().equals(semester)) continue;
+            registrationsBySemester.computeIfAbsent(semester, ignored -> new ArrayList<>()).add(registration);
         }
-
+        List<Tuition> existingTuitions = tuitionRepo.findByMaSV(maSV).stream()
+                .filter(t -> allSemesters || application.getMaHK().equals(t.getMaHK())).toList();
         Set<String> semesters = new LinkedHashSet<>(registrationsBySemester.keySet());
-        existingTuitions.stream()
-                .map(Tuition::getMaHK)
-                .filter(Objects::nonNull)
-                .filter(semester -> !semester.isBlank())
-                .forEach(semesters::add);
+        existingTuitions.stream().map(Tuition::getMaHK).filter(Objects::nonNull)
+                .filter(hk -> !hk.isBlank()).forEach(semesters::add);
 
         int appliedTo = 0;
         for (String maHK : semesters) {
-            List<Registration> semesterRegistrations = registrationsBySemester.getOrDefault(maHK, List.of());
-            if (!semesterRegistrations.isEmpty()) {
-                Tuition existingTuition = tuitionRepo.findByMaSVAndMaHK(maSV, maHK).orElse(null);
-                if (existingTuition != null) {
-                    BigDecimal oldPaid = amountOrZero(existingTuition.getSoTienDaDong());
-                    BigDecimal oldWalletPaid = amountOrZero(existingTuition.getSoTienDaDongTrongVi());
-                    BigDecimal manualPaid = oldPaid.subtract(oldWalletPaid).max(BigDecimal.ZERO);
-                    BigDecimal manualBalance = amountOrZero(existingTuition.getSoDu());
-                    existingTuition.setSoTienDaDong(manualPaid);
-                    existingTuition.setSoTienDaDongTrongVi(BigDecimal.ZERO);
-                    existingTuition.setSoDu(manualBalance);
-                    tuitionRepo.save(existingTuition);
-                }
+            List<Registration> registrations = registrationsBySemester.getOrDefault(maHK, List.of());
+            Tuition tuition = existingTuitions.stream().filter(t -> maHK.equals(t.getMaHK()))
+                    .findFirst().orElse(null);
+            BigDecimal directPaid = amountOrZero(walletService.getTuitionPayments(maSV, maHK));
+            BigDecimal walletPaid;
+            BigDecimal available;
+            BigDecimal due;
 
-                Tuition synchronizedTuition = synchronizeStudentSemester(maSV, maHK);
-                BigDecimal surplus = amountOrZero(synchronizedTuition.getSoDu());
-                if (surplus.signum() > 0) {
-                    boolean credited = walletService.refundSubsidy(maSV, surplus, maHK,
-                            "SUB-" + application.getId() + "-TUITION-" + synchronizedTuition.getId());
-                    if (credited) refundedAmount = refundedAmount.add(surplus);
-                    synchronizedTuition.setSoDu(BigDecimal.ZERO);
-                    synchronizedTuition.setThoiGianCapNhat(LocalDateTime.now());
-                    tuitionRepo.save(synchronizedTuition);
+            if (!registrations.isEmpty()) {
+                BigDecimal registrationPaid = registrations.stream().map(Registration::getSoTienDaTru)
+                        .map(TuitionService::amountOrZero).reduce(BigDecimal.ZERO, BigDecimal::add);
+                walletPaid = registrationPaid.add(directPaid);
+                if (tuition != null) {
+                    BigDecimal oldPaid = amountOrZero(tuition.getSoTienDaDong());
+                    BigDecimal recordedWallet = amountOrZero(tuition.getSoTienDaDongTrongVi()).min(oldPaid);
+                    BigDecimal manualPaid = oldPaid.subtract(recordedWallet).max(BigDecimal.ZERO);
+                    // A previously synchronized surplus may already include wallet charges.
+                    BigDecimal duplicateBalance = walletPaid.subtract(recordedWallet).max(BigDecimal.ZERO);
+                    BigDecimal manualBalance = amountOrZero(tuition.getSoDu())
+                            .subtract(duplicateBalance).max(BigDecimal.ZERO);
+                    tuition.setSoTienDaDong(manualPaid);
+                    tuition.setSoTienDaDongTrongVi(BigDecimal.ZERO);
+                    tuition.setSoDu(manualBalance);
+                    tuitionRepo.save(tuition);
                 }
-                appliedTo++;
-                continue;
+                tuition = synchronizeStudentSemester(maSV, maHK);
+                due = amountOrZero(tuition.getSoTienPhaiDong());
+                available = amountOrZero(tuition.getSoTienDaDong()).add(amountOrZero(tuition.getSoDu()));
+            } else {
+                if (tuition == null || tuition.getTongHocPhi() == null) continue;
+                BigDecimal gross = tuition.getTongHocPhi();
+                BigDecimal discount = gross.multiply(BigDecimal.valueOf(boundedPercent))
+                        .divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP);
+                due = gross.subtract(discount).max(BigDecimal.ZERO);
+                available = amountOrZero(tuition.getSoTienDaDong()).add(amountOrZero(tuition.getSoDu()));
+                walletPaid = amountOrZero(tuition.getSoTienDaDongTrongVi()).min(available);
+                tuition.setGiamTru(discount);
+                tuition.setSoTienPhaiDong(due);
             }
 
-            Tuition tuition = existingTuitions.stream()
-                    .filter(item -> maHK.equals(item.getMaHK()))
-                    .findFirst()
-                    .orElse(null);
-            if (tuition == null || tuition.getTongHocPhi() == null) continue;
-
-            BigDecimal grossFee = tuition.getTongHocPhi();
-            BigDecimal discount = grossFee.multiply(BigDecimal.valueOf(boundedPercent))
-                    .divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP);
-            BigDecimal amountDue = grossFee.subtract(discount).max(BigDecimal.ZERO);
-            BigDecimal availablePayments = amountOrZero(tuition.getSoTienDaDong())
-                    .add(amountOrZero(tuition.getSoDu()));
-            BigDecimal paid = availablePayments.min(amountDue);
-            BigDecimal surplus = availablePayments.subtract(paid).max(BigDecimal.ZERO);
-
-            tuition.setGiamTru(discount);
-            tuition.setSoTienPhaiDong(amountDue);
-            tuition.setSoTienDaDong(paid);
-            tuition.setSoTienDaDongTrongVi(amountOrZero(tuition.getSoTienDaDongTrongVi()).min(paid));
-            tuition.setDienChinhSach(application.getDienChinhSach());
+            // Only the excess for this semester is refundable, not the entire discount.
+            BigDecimal surplus = available.subtract(due).max(BigDecimal.ZERO);
+            BigDecimal remaining = surplus;
             tuition.setSoDu(BigDecimal.ZERO);
-            tuition.setTrangThai(paid.compareTo(amountDue) >= 0 ? "paid"
-                    : paid.signum() > 0 ? "partial" : "unpaid");
+            tuition.setDienChinhSach(application.getDienChinhSach());
+            tuitionRepo.save(tuition); // Clear surplus before any wallet legacy migration.
+            for (Registration registration : registrations) {
+                if (remaining.signum() <= 0) break;
+                ClassSection section = classSectionRepo.findById(registration.getMaLHP()).orElseThrow();
+                BigDecimal charged = amountOrZero(registration.getSoTienDaTru());
+                BigDecimal refund = charged.subtract(courseFeeService.calculate(student, section))
+                        .max(BigDecimal.ZERO).min(remaining);
+                if (refund.signum() <= 0) continue;
+                registration.setSoTienDaTru(charged.subtract(refund));
+                registrationRepo.save(registration);
+                remaining = remaining.subtract(refund);
+                walletPaid = walletPaid.subtract(refund).max(BigDecimal.ZERO);
+            }
+            // Direct wallet payments have their own ledger entry: subtract these refunds
+            // when synchronizing again, without subtracting registration refunds twice.
+            BigDecimal directRefund = remaining.min(directPaid).min(walletPaid);
+            if (directRefund.signum() > 0) {
+                remaining = remaining.subtract(directRefund);
+                walletPaid = walletPaid.subtract(directRefund);
+            }
+            // One wallet credit for the entire semester. The direct-payment component
+            // is retained in the reference for later reconciliation; registration
+            // allocations above are internal only (needed for course cancellation).
+            if (surplus.signum() > 0) {
+                creditSubsidy(maSV, surplus, maHK, "SUB-" + application.getId()
+                        + "-SEM-" + tuition.getId() + "-DIR-" + directRefund.toBigIntegerExact());
+            }
+            BigDecimal paid = available.subtract(surplus).min(due);
+            tuition.setSoTienDaDong(paid);
+            tuition.setSoTienDaDongTrongVi(walletPaid.min(paid));
+            tuition.setTrangThai(paid.compareTo(due) >= 0 ? "paid" : paid.signum() > 0 ? "partial" : "unpaid");
             tuition.setThoiGianCapNhat(LocalDateTime.now());
             tuitionRepo.save(tuition);
-
-            if (surplus.signum() > 0 && walletService.refundSubsidy(maSV, surplus, maHK,
-                    "SUB-" + application.getId() + "-TUITION-" + tuition.getId())) {
-                refundedAmount = refundedAmount.add(surplus);
-            }
+            refundedAmount = refundedAmount.add(surplus);
             appliedTo++;
         }
 
         updateStudentTuitionStatus(maSV);
         return new SubsidyUpdate(appliedTo, refundedAmount);
+    }
+
+    private void creditSubsidy(String maSV, BigDecimal amount, String maHK, String reference) {
+        if (!walletService.refundSubsidy(maSV, amount, maHK, reference)) {
+            throw new IllegalStateException("Khoản hoàn miễn giảm đã được xử lý");
+        }
     }
 
     private void updateStudentTuitionStatus(String maSV) {

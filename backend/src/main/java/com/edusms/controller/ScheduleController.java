@@ -2,6 +2,11 @@ package com.edusms.controller;
 import com.edusms.dto.ApiResponse;
 import com.edusms.entity.*;
 import com.edusms.repository.*;
+import com.edusms.service.ScheduleNotificationService;
+import com.edusms.service.CurrentSemesterRules;
+import com.edusms.service.CurrentLearningService;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
@@ -21,12 +26,13 @@ public class ScheduleController {
     private final ClassSectionRepository classSectionRepo;
     private final CourseRepository courseRepo;
     private final TeacherRepository teacherRepo;
+    private final ScheduleNotificationService scheduleNotifications;
 
     public ScheduleController(ScheduleSessionRepository s, ExamScheduleRepository e,
                                SemesterRepository sem, StudentRepository students, RegistrationRepository r,
-                               ClassSectionRepository cs, CourseRepository cr, TeacherRepository tr) {
+                               ClassSectionRepository cs, CourseRepository cr, TeacherRepository tr, ScheduleNotificationService scheduleNotifications) {
         scheduleRepo=s; examRepo=e; semesterRepo=sem; studentRepo=students; regRepo=r;
-        classSectionRepo=cs; courseRepo=cr; teacherRepo=tr;
+        classSectionRepo=cs; courseRepo=cr; teacherRepo=tr; this.scheduleNotifications=scheduleNotifications;
     }
 
     // ─── Schedule Sessions ────────────────────────────────────────────────────
@@ -34,44 +40,32 @@ public class ScheduleController {
     @GetMapping("/sessions")
     public ResponseEntity<?> sessions(@RequestParam(required=false) String semester,
                                        @RequestParam(required=false) String teacherId) {
-        // Determine semester to query
-        String semCode = semester;
-        if (semCode == null || semCode.isBlank()) {
-            semCode = semesterRepo.findByCurrentTrue().map(Semester::getCode).orElse(null); if(semCode==null){var all=semesterRepo.findAll();if(!all.isEmpty()){all.sort((a,b)->Long.compare(b.getId()!=null?b.getId():0,a.getId()!=null?a.getId():0));semCode=all.get(0).getCode();}}
+        Set<String> codes = semester != null && !semester.isBlank() ? Set.of(semester) : CurrentSemesterRules.codes(semesterRepo.findAllByCurrentTrue());
+        for (String code : codes) for (ClassSection cs : classSectionRepo.findByMaHK(code)) {
+            if (scheduleRepo.findByMaLHP(cs.getMaLHP()).isEmpty()) syncScheduleSession(cs);
         }
-
-        // Auto-sync: ensure all ClassSections have a corresponding ScheduleSession
-        if (semCode != null) {
-            List<ClassSection> sections = classSectionRepo.findByMaHK(semCode);
-            for (ClassSection cs : sections) {
-                if (scheduleRepo.findByMaLHP(cs.getMaLHP()).isEmpty()) {
-                    syncScheduleSession(cs);
-                }
-            }
-        }
-
-        List<ScheduleSession> result;
-        if (teacherId != null && !teacherId.isBlank()) {
-            result = semCode != null
-                ? scheduleRepo.findBySemester(semCode).stream()
-                    .filter(s -> teacherId.equals(s.getTeacherId())).toList()
-                : scheduleRepo.findByTeacherId(teacherId);
-        } else if (semCode != null) {
-            result = scheduleRepo.findBySemester(semCode);
-        } else {
-            result = scheduleRepo.findAll();
-        }
+        List<ScheduleSession> result = codes.stream().flatMap(code -> scheduleRepo.findBySemester(code).stream())
+                .filter(item -> teacherId == null || teacherId.isBlank() || teacherId.equals(item.getTeacherId())).toList();
         return ResponseEntity.ok(ApiResponse.ok(result));
     }
 
     @PostMapping("/sessions")
+    @Transactional
+    @PreAuthorize("hasAnyRole('TRAINING', 'ADMIN')")
     public ResponseEntity<?> createSession(@RequestBody ScheduleSession session) {
-        return ResponseEntity.ok(ApiResponse.ok("Tạo lịch dạy thành công", scheduleRepo.save(session)));
+        normalizeSession(session, session.getStartTime() == null || session.getEndTime() == null);
+        ScheduleSession saved = scheduleRepo.save(session);
+        scheduleNotifications.publish(null, scheduleNotifications.capture(saved));
+        return ResponseEntity.ok(ApiResponse.ok("Tạo lịch dạy thành công", saved));
     }
 
     @PutMapping("/sessions/{id}")
+    @Transactional
+    @PreAuthorize("hasAnyRole('TRAINING', 'ADMIN')")
     public ResponseEntity<?> updateSession(@PathVariable Long id, @RequestBody ScheduleSession body) {
         return scheduleRepo.findById(id).map(s -> {
+            var before = scheduleNotifications.capture(s);
+            boolean periodChanged = body.getPeriod() != null && !Objects.equals(s.getPeriod(), body.getPeriod());
             if (body.getMaLHP() != null) s.setMaLHP(body.getMaLHP());
             if (body.getCourse() != null) s.setCourse(body.getCourse());
             if (body.getCourseCode() != null) s.setCourseCode(body.getCourseCode());
@@ -86,7 +80,10 @@ public class ScheduleController {
             if (body.getEndTime() != null) s.setEndTime(body.getEndTime());
             if (body.getSemester() != null) s.setSemester(body.getSemester());
             if (body.getTeacherId() != null) s.setTeacherId(body.getTeacherId());
-            return ResponseEntity.ok(ApiResponse.ok("Cập nhật thành công", scheduleRepo.save(s)));
+            normalizeSession(s, periodChanged || s.getStartTime() == null || s.getEndTime() == null);
+            ScheduleSession saved = scheduleRepo.save(s);
+            scheduleNotifications.publish(before, scheduleNotifications.capture(saved));
+            return ResponseEntity.ok(ApiResponse.ok("Cập nhật thành công", saved));
         }).orElse(ResponseEntity.status(404).body(ApiResponse.error("Không tìm thấy lịch dạy")));
     }
 
@@ -102,23 +99,26 @@ public class ScheduleController {
 
     @GetMapping("/exams")
     public ResponseEntity<?> exams(@RequestParam(required=false) String semester) {
-        List<ExamSchedule> result;
-        if (semester != null && !semester.isBlank()) result = examRepo.findBySemester(semester);
-        else {
-            var curExAll= semesterRepo.findByCurrentTrue(); if(curExAll.isEmpty()){var all=semesterRepo.findAll();if(!all.isEmpty()){all.sort((a,b)->Long.compare(b.getId()!=null?b.getId():0,a.getId()!=null?a.getId():0));curExAll=java.util.Optional.of(all.get(0));}}
-            result = curExAll.map(s -> examRepo.findBySemester(s.getCode())).orElse(examRepo.findAll());
-        }
+        Set<String> codes = semester != null && !semester.isBlank() ? Set.of(semester) : CurrentSemesterRules.codes(semesterRepo.findAllByCurrentTrue());
+        List<ExamSchedule> result = codes.stream().flatMap(code -> examRepo.findBySemester(code).stream()).toList();
         return ResponseEntity.ok(ApiResponse.ok(result));
     }
 
     @PostMapping("/exams")
+    @Transactional
+    @PreAuthorize("hasAnyRole('TRAINING', 'ADMIN')")
     public ResponseEntity<?> createExam(@RequestBody ExamSchedule exam) {
-        return ResponseEntity.ok(ApiResponse.ok("Tạo lịch thi thành công", examRepo.save(exam)));
+        ExamSchedule saved = examRepo.save(exam);
+        scheduleNotifications.publish(null, scheduleNotifications.capture(saved));
+        return ResponseEntity.ok(ApiResponse.ok("Tạo lịch thi thành công", saved));
     }
 
     @PutMapping("/exams/{id}")
+    @Transactional
+    @PreAuthorize("hasAnyRole('TRAINING', 'ADMIN')")
     public ResponseEntity<?> updateExam(@PathVariable Long id, @RequestBody ExamSchedule body) {
         return examRepo.findById(id).map(e -> {
+            var before = scheduleNotifications.capture(e);
             if (body.getMaLHP() != null) e.setMaLHP(body.getMaLHP());
             if (body.getCourse() != null) e.setCourse(body.getCourse());
             if (body.getCourseCode() != null) e.setCourseCode(body.getCourseCode());
@@ -131,15 +131,22 @@ public class ScheduleController {
             if (body.getType() != null) e.setType(body.getType());
             if (body.getSupervisor() != null) e.setSupervisor(body.getSupervisor());
             if (body.getSemester() != null) e.setSemester(body.getSemester());
-            return ResponseEntity.ok(ApiResponse.ok("Cập nhật thành công", examRepo.save(e)));
+            ExamSchedule saved = examRepo.save(e);
+            scheduleNotifications.publish(before, scheduleNotifications.capture(saved));
+            return ResponseEntity.ok(ApiResponse.ok("Cập nhật thành công", saved));
         }).orElse(ResponseEntity.status(404).body(ApiResponse.error("Không tìm thấy lịch thi")));
     }
 
     @DeleteMapping("/exams/{id}")
+    @Transactional
+    @PreAuthorize("hasAnyRole('TRAINING', 'ADMIN')")
     public ResponseEntity<?> deleteExam(@PathVariable Long id) {
-        if (!examRepo.existsById(id))
+        var existing = examRepo.findById(id);
+        if (existing.isEmpty())
             return ResponseEntity.status(404).body(ApiResponse.error("Không tìm thấy lịch thi"));
+        var before = scheduleNotifications.capture(existing.get());
         examRepo.deleteById(id);
+        scheduleNotifications.publish(before, null);
         return ResponseEntity.ok(ApiResponse.ok("Xóa thành công", null));
     }
 
@@ -161,7 +168,7 @@ public class ScheduleController {
                 return ResponseEntity.status(404).body(ApiResponse.error("Không tìm thấy học kỳ"));
             }
         } else {
-            selectedSemester = findCurrentSemester(refId, isStudent);
+            selectedSemester = isStudent ? findCurrentSemester(refId, true) : Optional.empty();
         }
         String semesterCode = selectedSemester.map(Semester::getCode).orElse(null);
 
@@ -193,14 +200,14 @@ public class ScheduleController {
                     .toList();
             }
         } else {
-            // Teacher / Head: filter by teacherId in current semester
-            List<ScheduleSession> bySemester = selectedSemester
-                .map(s -> scheduleRepo.findBySemester(s.getCode()))
-                .orElse(scheduleRepo.findAll());
-            result = bySemester.stream()
-                .filter(s -> refId.equals(s.getTeacherId()))
-                .toList();
-            if (result.isEmpty()) result = scheduleRepo.findByTeacherId(refId);
+            // A teacher can teach multiple cohorts; use every current semester, not just one.
+            Set<String> codes = semester != null && !semester.isBlank()
+                ? Set.of(semester) : CurrentSemesterRules.codes(semesterRepo.findAllByCurrentTrue());
+            for (ClassSection cs : classSectionRepo.findByMaGV(refId)) {
+                if (codes.contains(cs.getMaHK()) && scheduleRepo.findByMaLHP(cs.getMaLHP()).isEmpty()) syncScheduleSession(cs);
+            }
+            result = codes.stream().flatMap(code -> scheduleRepo.findBySemester(code).stream())
+                .filter(s -> refId.equals(s.getTeacherId())).toList();
         }
         return ResponseEntity.ok(ApiResponse.ok(result));
     }
@@ -214,10 +221,9 @@ public class ScheduleController {
         boolean isStudent = auth.getAuthorities().stream()
             .anyMatch(a -> a.getAuthority().equals("ROLE_STUDENT"));
 
-        Optional<Semester> curExams = findCurrentSemester(refId, isStudent);
-        List<ExamSchedule> allExams = curExams
-            .map(s -> examRepo.findBySemester(s.getCode()))
-            .orElse(examRepo.findAll());
+        Set<String> codes = isStudent ? findCurrentSemester(refId, true).map(s -> Set.of(s.getCode())).orElse(Set.of())
+                : CurrentSemesterRules.codes(semesterRepo.findAllByCurrentTrue());
+        List<ExamSchedule> allExams = codes.stream().flatMap(code -> examRepo.findBySemester(code).stream()).toList();
 
         List<ExamSchedule> result;
         if (isStudent) {
@@ -234,6 +240,8 @@ public class ScheduleController {
     }
 
     static boolean isSchedulePublished(Semester semester, LocalDate today) {
+        // An explicit lock closes registration immediately, even before the deadline.
+        if (Boolean.TRUE.equals(semester.getRegistrationLocked())) return true;
         if (semester.getRegistrationEnd() == null || semester.getStartDate() == null) return false;
         try {
             LocalDate registrationEnd = LocalDate.parse(semester.getRegistrationEnd());
@@ -245,18 +253,11 @@ public class ScheduleController {
     }
 
     private Optional<Semester> findCurrentSemester(String refId, boolean isStudent) {
-        if (isStudent) {
-            Optional<Student> student = studentRepo.findById(refId);
-            if (student.isPresent() && student.get().getKhoaHoc() != null) {
-                Optional<Semester> forCohort = semesterRepo.findByKhoaHocAndCurrentTrue(student.get().getKhoaHoc())
-                        .stream().findFirst();
-                if (forCohort.isPresent()) return forCohort;
-            }
-        }
-        Optional<Semester> current = semesterRepo.findByCurrentTrue();
-        if (current.isPresent()) return current;
-        return semesterRepo.findAll().stream()
-                .max(Comparator.comparingLong(s -> s.getId() == null ? 0 : s.getId()));
+        if (!isStudent) return Optional.empty();
+        var student = studentRepo.findById(refId).orElse(null);
+        if (student == null) return Optional.empty();
+        var candidates = CurrentLearningService.applicableSemesters(semesterRepo.findAllByCurrentTrue(), student.getKhoaHoc());
+        return candidates.size() == 1 ? Optional.of(candidates.get(0)) : Optional.empty();
     }
 
     // ─── Auto-sync ClassSection → ScheduleSession ────────────────────────────
@@ -297,6 +298,27 @@ public class ScheduleController {
         if (startTiet > 0) session.setStartTime(tietToTime(startTiet, true));
         if (endTiet > 0) session.setEndTime(tietToTime(endTiet, false));
         scheduleRepo.save(session);
+    }
+
+    private void normalizeSession(ScheduleSession session, boolean deriveTimes) {
+        if (session.getMaLHP() != null) classSectionRepo.findById(session.getMaLHP()).ifPresent(c -> {
+            session.setCourseCode(c.getMaMH());
+            session.setCourse(courseRepo.findById(c.getMaMH()).map(Course::getTenMH).orElse(c.getMaMH()));
+            session.setClassGroup(c.getMaLHP());
+            session.setSemester(c.getMaHK());
+            session.setTeacherId(c.getMaGV());
+            if (c.getMaGV() != null) session.setTeacher(teacherRepo.findById(c.getMaGV()).map(Teacher::getHoTen).orElse(c.getMaGV()));
+        });
+        if (deriveTimes && session.getPeriod() != null) {
+            try {
+                String[] p = session.getPeriod().split("-");
+                int start = Integer.parseInt(p[0].trim());
+                int end = p.length > 1 ? Integer.parseInt(p[1].trim()) : start;
+                if (start >= 1 && end >= start && end <= 10) {
+                    session.setStartTime(tietToTime(start, true)); session.setEndTime(tietToTime(end, false));
+                }
+            } catch (NumberFormatException ignored) {}
+        }
     }
 
     private int parseDayIndex(String thu) {

@@ -210,6 +210,7 @@ public class TuitionController {
         m.put("hocPhiMotTC", t.getHocPhiMotTC());
         m.put("tongHocPhi", t.getTongHocPhi());
         m.put("giamTru", t.getGiamTru());
+        m.put("dienChinhSach", t.getDienChinhSach());
         m.put("soTienPhaiDong", t.getSoTienPhaiDong());
         m.put("soTienDaDong", t.getSoTienDaDong());
         m.put("soDu", t.getSoDu());

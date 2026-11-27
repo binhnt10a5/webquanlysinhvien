@@ -83,16 +83,24 @@ export function StudentTuition({ user }: { user: AppUser }) {
     return()=>window.removeEventListener("wallet-updated",refreshAfterPayment);
   },[]);
 
+  const grossFee=tuitions.reduce((sum,t)=>sum+(t.tongHocPhi??0),0);
   const totalFee=tuitions.reduce((s,t)=>s+(t.soTienPhaiDong??0),0);
   const totalPaid=tuitions.reduce((s,t)=>s+(t.soTienDaDong??0),0);
   const totalOwed=totalFee-totalPaid;
   const totalBalance=walletBalance;
   const latest=tuitions[0];
-  const latestApp=apps[0];
-  const hasActiveApp=apps.some(a=>a.trangThai==="pending"||a.trangThai==="approved");
+  const eligibleSemesters=[...new Set(tuitions.map(t=>t.maHK).filter(Boolean))].filter(hk=>
+    !apps.some(a=>(a.trangThai==="pending"||a.trangThai==="approved")&&(!a.maHK||a.maHK===hk)));
+  const hasActiveApp=eligibleSemesters.length===0;
+  const tuitionPolicyLabel=(t:TuitionDTO)=>{
+    const p=policies.find(p=>p.dienChinhSach===t.dienChinhSach);
+    const percent=t.tongHocPhi&&t.tongHocPhi>0?Math.round((t.giamTru??0)*100/t.tongHocPhi):p?.mucGiam;
+    return `${p?.tenChinhSach??csLabel(t.dienChinhSach)}${percent!=null?` (${percent}%)`:""}`;
+  };
 
   const handleSubmitSubsidy=async()=>{
     if(!subForm.dienChinhSach){toast.error("Chọn diện chính sách");return;}
+    if(!subForm.maHK){toast.error("Chọn học kỳ áp dụng");return;}
     setSubmitting(true);
     try{
       const fd=new FormData();
@@ -142,7 +150,7 @@ export function StudentTuition({ user }: { user: AppUser }) {
 
     {/* ── Summary cards ── */}
     <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-      {[{l:"Tổng học phí",v:fmtMoney(totalFee),c:"text-gray-900"},{l:"Giảm trừ",v:fmtMoney(tuitions.reduce((s,t)=>s+(t.giamTru??0),0)),c:"text-emerald-600"},{l:"Còn phải đóng",v:fmtMoney(totalOwed>0?totalOwed:0),c:"text-red-600"},{l:"Số dư ví",v:fmtMoney(totalBalance),c:"text-violet-600"}].map((x,i)=>(<div key={i} className="bg-white rounded-xl border p-4"><p className="text-xs text-gray-500 mb-1">{x.l}</p><p className={`text-lg font-bold ${x.c}`}>{x.v}</p></div>))}
+      {[{l:"Tổng học phí",v:fmtMoney(grossFee),c:"text-gray-900"},{l:"Giảm trừ",v:fmtMoney(tuitions.reduce((s,t)=>s+(t.giamTru??0),0)),c:"text-emerald-600"},{l:"Còn phải đóng",v:fmtMoney(totalOwed>0?totalOwed:0),c:"text-red-600"},{l:"Số dư ví",v:fmtMoney(totalBalance),c:"text-violet-600"}].map((x,i)=>(<div key={i} className="bg-white rounded-xl border p-4"><p className="text-xs text-gray-500 mb-1">{x.l}</p><p className={`text-lg font-bold ${x.c}`}>{x.v}</p></div>))}
     </div>
 
     {/* ── Trạng thái + Thanh toán ── */}
@@ -154,7 +162,7 @@ export function StudentTuition({ user }: { user: AppUser }) {
     {/* ── Khai báo hoàn cảnh ── */}
     <div className="bg-white rounded-xl border p-5">
       <div className="flex items-center justify-between mb-4"><h2 className="font-semibold text-lg">Khai báo hoàn cảnh</h2>
-        {!hasActiveApp&&<button onClick={()=>{setSubForm({dienChinhSach:"",maHK:latest?.maHK??"",giayTo:""});setSubFile(null);setShowSubModal(true);}} className="flex items-center gap-2 bg-violet-600 text-white px-4 py-2 rounded-lg text-sm"><FileText className="w-4 h-4"/>Nộp đơn miễn giảm</button>}
+        {!hasActiveApp&&<button onClick={()=>{setSubForm({dienChinhSach:"",maHK:eligibleSemesters[0]??"",giayTo:""});setSubFile(null);setShowSubModal(true);}} className="flex items-center gap-2 bg-violet-600 text-white px-4 py-2 rounded-lg text-sm"><FileText className="w-4 h-4"/>Nộp đơn miễn giảm</button>}
       </div>
       {apps.length===0?<p className="text-sm text-gray-400">Chưa có đơn nào. Nếu thuộc diện chính sách, hãy nộp đơn kèm giấy tờ.</p>:
       <div className="space-y-2">{apps.map((a,i)=>(<div key={i} className={`flex items-center gap-3 p-3 rounded-lg border ${a.trangThai==="approved"?"bg-emerald-50 border-emerald-200":a.trangThai==="rejected"?"bg-red-50 border-red-200":"bg-amber-50 border-amber-200"}`}>
@@ -173,8 +181,8 @@ export function StudentTuition({ user }: { user: AppUser }) {
         {tuitions.length===0&&<tr><td colSpan={11} className="py-8 text-center text-gray-400">Chưa có dữ liệu</td></tr>}
         {tuitions.map((t,i)=>(<tr key={i} className={t.soTinChi===0?"":t.trangThai==="unpaid"?"bg-red-50":t.trangThai==="partial"?"bg-amber-50":""}>
           <td className="px-3 py-2.5 font-medium">{t.maHK}</td><td className="px-3 py-2.5">{t.soTinChi}</td>
-          <td className="px-3 py-2.5">{fmtMoney(t.tongHocPhi)}</td><td className="px-3 py-2.5 text-emerald-600">-{fmtMoney(t.giamTru)}</td>
-          <td className="px-3 py-2.5">{t.dienChinhSach?<span className="px-2 py-0.5 bg-violet-100 text-violet-700 rounded-full text-xs">{csLabel(t.dienChinhSach)}</span>:"—"}</td>
+          <td className="px-3 py-2.5">{fmtMoney(t.tongHocPhi)}</td><td className="px-3 py-2.5 text-emerald-600">{(t.giamTru??0)>0?"−":""}{fmtMoney(t.giamTru)}</td>
+          <td className="px-3 py-2.5">{t.dienChinhSach?<span className="px-2 py-0.5 bg-violet-100 text-violet-700 rounded-full text-xs">{tuitionPolicyLabel(t)}</span>:<span className="text-gray-500">Không</span>}</td>
           <td className="px-3 py-2.5 font-medium">{fmtMoney(t.soTienPhaiDong)}</td><td className="px-3 py-2.5 text-emerald-600">{fmtMoney(t.soTienDaDong)}</td>
           <td className="px-3 py-2.5"><span className={t.soDu&&t.soDu>0?"text-violet-600 font-medium":""}>{fmtMoney(t.soDu??0)}</span></td>
           <td className="px-3 py-2.5 whitespace-nowrap">{t.hanDong?new Date(t.hanDong).toLocaleDateString("vi-VN"):"—"}</td>
@@ -229,7 +237,7 @@ export function StudentTuition({ user }: { user: AppUser }) {
           </select>
         </div>
         <div><label className="block text-sm font-medium mb-1">Học kỳ áp dụng</label>
-          <input value={subForm.maHK} onChange={e=>setSubForm(f=>({...f,maHK:e.target.value}))} className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Để trống = tất cả học kỳ"/>
+          <select value={subForm.maHK} onChange={e=>setSubForm(f=>({...f,maHK:e.target.value}))} className="w-full border rounded-lg px-3 py-2 text-sm"><option value="">Chọn học kỳ</option>{eligibleSemesters.map(hk=><option key={hk} value={hk}>{hk}</option>)}</select>
         </div>
         <div><label className="block text-sm font-medium mb-1">Giấy tờ đính kèm</label>
           <input type="file" onChange={e=>setSubFile(e.target.files?.[0]||null)} className="w-full border rounded-lg px-3 py-2 text-sm file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-violet-50 file:text-violet-700 file:text-xs" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"/>
@@ -293,10 +301,10 @@ export function TrainingTuitionManagement() {
         <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="bg-gray-50"><tr>{["Mã SV","Họ tên","Lớp","TC","Học phí","Giảm trừ","Chính sách","Phải đóng","Đã đóng","Hạn","Trạng thái"].map(h=><th key={h} className="px-3 py-2.5 text-left text-xs font-medium text-gray-500 uppercase whitespace-nowrap">{h}</th>)}</tr></thead>
         <tbody className="divide-y divide-gray-100">
           {paged.length===0&&<tr><td colSpan={11} className="py-8 text-center text-gray-400">Chưa có dữ liệu học phí cho học kỳ này.</td></tr>}
-          {paged.map(t=>{const pol=policies.find(p=>p.dienChinhSach===t.dienChinhSach&&p.active);return(<tr key={t.id} className={t.soTinChi===0?"":t.trangThai==="unpaid"?"bg-red-50":t.trangThai==="partial"?"bg-amber-50":""}>
+          {paged.map(t=>{const pol=policies.find(p=>p.dienChinhSach===t.dienChinhSach);return(<tr key={t.id} className={t.soTinChi===0?"":t.trangThai==="unpaid"?"bg-red-50":t.trangThai==="partial"?"bg-amber-50":""}>
             <td className="px-3 py-2.5 font-mono text-xs">{t.maSV}</td><td className="px-3 py-2.5 font-medium">{t.hoTen??"—"}</td><td className="px-3 py-2.5 text-gray-500">{t.maLop??"—"}</td>
             <td className="px-3 py-2.5 font-semibold">{t.soTinChi}</td><td className="px-3 py-2.5">{fmtMoney(t.tongHocPhi)}</td><td className="px-3 py-2.5 text-emerald-600">-{fmtMoney(t.giamTru)}</td>
-            <td className="px-3 py-2.5">{pol?<span className="px-2 py-0.5 bg-violet-100 text-violet-700 rounded-full text-xs">{csLabel(t.dienChinhSach)} ({pol.mucGiam}%)</span>:<span className="text-gray-400">—</span>}</td>
+            <td className="px-3 py-2.5">{t.dienChinhSach?<span className="px-2 py-0.5 bg-violet-100 text-violet-700 rounded-full text-xs">{pol?.tenChinhSach??csLabel(t.dienChinhSach)} ({t.tongHocPhi&&t.tongHocPhi>0?Math.round((t.giamTru??0)*100/t.tongHocPhi):pol?.mucGiam??0}%)</span>:<span className="text-gray-500">Không</span>}</td>
             <td className="px-3 py-2.5 font-medium">{fmtMoney(t.soTienPhaiDong)}</td><td className="px-3 py-2.5 text-emerald-600">{fmtMoney(t.soTienDaDong)}</td>
             <td className="px-3 py-2.5 whitespace-nowrap">{t.hanDong?new Date(t.hanDong).toLocaleDateString("vi-VN"):"—"}</td><td className="px-3 py-2.5">{statusBadge(t.trangThai, t.soTinChi)}</td>
           </tr>);})}

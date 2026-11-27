@@ -1,6 +1,13 @@
 package com.edusms.controller;
 import com.edusms.repository.*;
 import com.edusms.dto.ApiResponse;
+import com.edusms.entity.Major;
+import com.edusms.entity.Semester;
+import com.edusms.entity.Tuition;
+import java.math.BigDecimal;
+import com.edusms.service.AcademicProgress;
+import com.edusms.service.CurrentSemesterRules;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
@@ -15,11 +22,12 @@ public class DashboardController {
     private final GradeRepository gradeRepo;
     private final SemesterRepository semesterRepo;
     private final TuitionRepository tuitionRepo;
+    private final MajorRepository majorRepo;
     public DashboardController(StudentRepository s, TeacherRepository t, CourseRepository c,
                                ClassSectionRepository cs, RegistrationRepository r, GradeRepository g,
-                               SemesterRepository sem, TuitionRepository tr) {
+                               SemesterRepository sem, TuitionRepository tr, MajorRepository mr) {
         studentRepo=s; teacherRepo=t; courseRepo=c; classSectionRepo=cs; regRepo=r; gradeRepo=g;
-        semesterRepo=sem; tuitionRepo=tr;
+        semesterRepo=sem; tuitionRepo=tr; majorRepo=mr;
     }
     @GetMapping("/stats")
     public ResponseEntity<?> stats() {
@@ -46,11 +54,13 @@ public class DashboardController {
     @GetMapping("/teacher")
     public ResponseEntity<?> teacherStats() {
         String refId = (String) SecurityContextHolder.getContext().getAuthentication().getDetails();
-        var sections = classSectionRepo.findByMaGV(refId != null ? refId : "");
+        var activeCodes = CurrentSemesterRules.codes(semesterRepo.findAllByCurrentTrue());
+        var sections = classSectionRepo.findByMaGV(refId != null ? refId : "").stream().filter(c -> activeCodes.contains(c.getMaHK())).toList();
         long totalStudents = sections.stream().mapToLong(s -> regRepo.countByMaLHP(s.getMaLHP())).sum();
-        long pendingGrades = sections.stream()
-            .flatMap(s -> gradeRepo.findByMaLHP(s.getMaLHP()).stream())
-            .filter(g -> g.getDiemThi() == null).count();
+        long pendingGrades = sections.stream().mapToLong(c -> {
+            var graded = gradeRepo.findByMaLHP(c.getMaLHP()).stream().filter(g -> g.getDiemQT() != null).map(g -> g.getMaSV()).collect(java.util.stream.Collectors.toSet());
+            return regRepo.findByMaLHP(c.getMaLHP()).stream().filter(r -> !graded.contains(r.getMaSV())).count();
+        }).sum();
         Map<String,Object> d = new HashMap<>();
         d.put("classCount", sections.size());
         d.put("totalStudents", totalStudents);
@@ -59,6 +69,7 @@ public class DashboardController {
         return ResponseEntity.ok(ApiResponse.ok(d));
     }
     @GetMapping("/student")
+    @PreAuthorize("hasRole('STUDENT')")
     public ResponseEntity<?> studentStats() {
         String refId = (String) SecurityContextHolder.getContext().getAuthentication().getDetails();
         var studentOpt = studentRepo.findById(refId != null ? refId : "");
@@ -66,40 +77,24 @@ public class DashboardController {
         if (studentOpt.isPresent()) {
             var s = studentOpt.get();
             
-            // Tính toán động số tín chỉ tích lũy và GPA dựa trên bảng điểm thực tế
-            List<com.edusms.entity.Grade> studentGrades = gradeRepo.findByMaSV(s.getMaSV());
-            int calculatedCredits = 0;
-            double totalWeightedGrade = 0.0;
-            int totalCreditsForGpa = 0;
-
-            for (com.edusms.entity.Grade g : studentGrades) {
-                if (g.getDiemTongKet() != null) {
-                    var secOpt = classSectionRepo.findById(g.getMaLHP());
-                    if (secOpt.isPresent()) {
-                        var sec = secOpt.get();
-                        if (sec.getMaMH() != null) {
-                            var courseOpt = courseRepo.findById(sec.getMaMH());
-                            if (courseOpt.isPresent()) {
-                                var course = courseOpt.get();
-                                int credits = course.getSoTinChi() != null ? course.getSoTinChi() : 0;
-                                
-                                // Chỉ tích lũy tín chỉ nếu điểm tổng kết >= 5.0 (Đạt)
-                                if (g.getDiemTongKet() >= 5.0) {
-                                    calculatedCredits += credits;
-                                }
-                                
-                                // Tính điểm trung bình tích lũy (GPA)
-                                totalWeightedGrade += g.getDiemTongKet() * credits;
-                                totalCreditsForGpa += credits;
-                            }
-                        }
-                    }
-                }
+            var allRegs = regRepo.findByMaSV(s.getMaSV());
+            var progress = AcademicProgress.calculate(gradeRepo.findByMaSV(s.getMaSV()), allRegs,
+                    classSectionRepo::findById, courseRepo::findById);
+            int calculatedCredits = progress.accumulatedCredits();
+            double calculatedGpa = progress.gpa();
+            Optional<Major> major = s.getMajorId() == null ? Optional.empty() : majorRepo.findById(s.getMajorId());
+            if (major.isEmpty() && s.getMajorId() == null && s.getNganh() != null && !s.getNganh().isBlank()) {
+                var matches = majorRepo.findAll().stream()
+                    .filter(m -> s.getNganh().trim().equalsIgnoreCase(m.getMaNganh())
+                        || s.getNganh().trim().equalsIgnoreCase(m.getTenNganh()))
+                    .filter(m -> s.getFaculty() == null || (m.getFaculty() != null
+                        && Objects.equals(s.getFaculty().getId(), m.getFaculty().getId())))
+                    .toList();
+                if (matches.size() == 1) major = Optional.of(matches.get(0));
             }
-
-            double calculatedGpa = totalCreditsForGpa > 0 
-                ? Math.round((totalWeightedGrade / totalCreditsForGpa) * 100.0) / 100.0 
-                : 0.0;
+            d.put("requiredCredits", major.map(Major::getSoTinChiTotNghiep).filter(n -> n > 0).orElse(null));
+            d.put("courseResults", progress.courseResults());
+            d.put("unresolvedGrades", progress.unresolvedGrades());
 
             // Đồng bộ ngược lại database nếu có sự thay đổi dữ liệu
             boolean changed = false;
@@ -111,41 +106,54 @@ public class DashboardController {
                 s.setDiemTBTichLuy(calculatedGpa);
                 changed = true;
             }
-            if (changed) {
+            if (changed && progress.unresolvedGrades() == 0) {
                 studentRepo.save(s);
             }
 
             d.put("gpa", calculatedGpa);
             d.put("accumulatedCredits", calculatedCredits);
-            var currentSem2 = semesterRepo.findByCurrentTrue();
-            if (currentSem2.isEmpty()) { var allS2 = semesterRepo.findAll(); if (!allS2.isEmpty()) { allS2.sort((x,y)->Long.compare(y.getId()!=null?y.getId():0,x.getId()!=null?x.getId():0)); currentSem2 = java.util.Optional.of(allS2.get(0)); } }
-            String curHK = currentSem2.map(com.edusms.entity.Semester::getCode).orElse(null);
-            var allRegs = regRepo.findByMaSV(s.getMaSV());
-            long cc = allRegs.size();
-            if (curHK != null) cc = allRegs.stream().filter(r->{var so=classSectionRepo.findById(r.getMaLHP());return so.isPresent()&&curHK.equals(so.get().getMaHK());}).count();
-            d.put("currentCourseCount", (int) cc);
-            var currentSem = semesterRepo.findByCurrentTrue();
-            if (currentSem.isEmpty()) { var allS = semesterRepo.findAll(); if (!allS.isEmpty()) { allS.sort((x,y)->Long.compare(y.getId()!=null?y.getId():0,x.getId()!=null?x.getId():0)); currentSem = java.util.Optional.of(allS.get(0)); } }
-            long debt = 0;
-            currentSem.map(com.edusms.entity.Semester::getCode).ifPresent(hk -> {
-                tuitionRepo.findByMaSVAndMaHK(s.getMaSV(), hk).ifPresent(t -> {
-                    long pd = t.getSoTienPhaiDong()!=null?t.getSoTienPhaiDong().longValue():0;
-                    long dd = t.getSoTienDaDong()!=null?t.getSoTienDaDong().longValue():0;
-                });
-            });
-            if (currentSem.isPresent()) {
-                var tOpt = tuitionRepo.findByMaSVAndMaHK(s.getMaSV(), currentSem.get().getCode());
-                if (tOpt.isPresent()) {
-                    long pd = tOpt.get().getSoTienPhaiDong()!=null?tOpt.get().getSoTienPhaiDong().longValue():0;
-                    long dd = tOpt.get().getSoTienDaDong()!=null?tOpt.get().getSoTienDaDong().longValue():0;
-                    debt = Math.max(0, pd - dd);
+            // Several cohorts may legitimately have current semesters at the same time.
+            var candidates = applicableCurrentSemesters(semesterRepo.findAllByCurrentTrue(), s.getKhoaHoc());
+            List<String> warnings = new ArrayList<>();
+            d.put("currentCourseCount", null);
+            d.put("tuitionDebt", null);
+            if (candidates.size() == 1) {
+                String curHK = candidates.get(0).getCode();
+                long count = allRegs.stream().filter(r -> {
+                    String hk = classSectionRepo.findById(r.getMaLHP()).map(cs -> cs.getMaHK()).orElse(r.getMaHK());
+                    return Objects.equals(curHK, hk);
+                }).count();
+                d.put("currentCourseCount", count);
+                var bills = tuitionRepo.findByMaSV(s.getMaSV()).stream()
+                        .filter(t -> Objects.equals(curHK, t.getMaHK())).toList();
+                if (bills.size() > 1) {
+                    warnings.add("Có nhiều bản ghi học phí của cùng học kỳ; cần phòng đào tạo đối soát.");
+                } else {
+                    d.put("tuitionDebt", bills.isEmpty() ? BigDecimal.ZERO : remainingDebt(bills.get(0)));
                 }
+            } else if (candidates.isEmpty()) {
+                warnings.add("Chưa xác định được học kỳ hiện tại của khóa sinh viên.");
+            } else {
+                warnings.add("Có nhiều học kỳ hiện tại cho khóa sinh viên; cần phòng đào tạo kiểm tra cấu hình.");
             }
-            d.put("tuitionDebt", (int) debt);
+            d.put("dashboardWarnings", warnings);
         } else {
-            d.put("gpa", 0.0); d.put("accumulatedCredits", 0);
-            d.put("currentCourseCount", 0); d.put("tuitionDebt", 0);
+            return ResponseEntity.status(404).body(ApiResponse.error("Không tìm thấy hồ sơ sinh viên của tài khoản hiện tại"));
         }
         return ResponseEntity.ok(ApiResponse.ok(d));
+    }
+    static List<Semester> applicableCurrentSemesters(List<Semester> semesters, Integer cohort) {
+        var active = semesters.stream().filter(s -> Boolean.TRUE.equals(s.getCurrent())).toList();
+        if (cohort != null) {
+            var scoped = active.stream().filter(s -> Objects.equals(cohort, s.getKhoaHoc())).toList();
+            if (!scoped.isEmpty()) return scoped;
+        }
+        // Never borrow a semester belonging to another cohort.
+        return active.stream().filter(s -> s.getKhoaHoc() == null).toList();
+    }
+    static BigDecimal remainingDebt(Tuition tuition) {
+        BigDecimal due = Optional.ofNullable(tuition.getSoTienPhaiDong()).orElse(BigDecimal.ZERO);
+        BigDecimal paid = Optional.ofNullable(tuition.getSoTienDaDong()).orElse(BigDecimal.ZERO);
+        return due.subtract(paid).max(BigDecimal.ZERO);
     }
 }

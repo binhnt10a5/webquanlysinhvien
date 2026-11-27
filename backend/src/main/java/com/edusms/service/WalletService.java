@@ -14,9 +14,11 @@ import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 @Service
 public class WalletService {
+    private static final Pattern SEMESTER_REFUND = Pattern.compile("(SUB-\\d+-SEM-\\d+-DIR-)(\\d+)");
     private final StudentWalletRepository walletRepo;
     private final TuitionRepository tuitionRepo;
     private final WalletTransactionRepository transactionRepo;
@@ -71,6 +73,16 @@ public class WalletService {
             return false;
         }
 
+        var semesterReference = SEMESTER_REFUND.matcher(referenceId);
+        if (semesterReference.matches()) {
+            String prefix = semesterReference.group(1);
+            // Check the stable application/tuition identity even if the direct
+            // allocation changes on a retry. The wallet is already locked.
+            boolean alreadyRefunded = transactionRepo.findByMaSVAndType(maSV, transactionType).stream()
+                    .anyMatch(t -> t.getReferenceId() != null && t.getReferenceId().startsWith(prefix));
+            if (alreadyRefunded) return false;
+        }
+
         BigDecimal balance = wallet.getBalance() == null ? BigDecimal.ZERO : wallet.getBalance();
         wallet.setBalance(balance.add(amount));
         walletRepo.save(wallet);
@@ -118,11 +130,29 @@ public class WalletService {
     }
 
     public BigDecimal getTuitionPayments(String maSV, String maHK) {
-        return transactionRepo.findByMaSVAndType(maSV, "TUITION_PAYMENT").stream()
+        BigDecimal paid = transactionRepo.findByMaSVAndType(maSV, "TUITION_PAYMENT").stream()
                 .filter(transaction -> maHK.equals(transaction.getMaHK()))
                 .map(WalletTransaction::getAmount)
                 .filter(amount -> amount != null)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal refunded = transactionRepo.findByMaSVAndType(maSV, "SUBSIDY_REFUND").stream()
+                .filter(transaction -> maHK.equals(transaction.getMaHK()))
+                .map(WalletService::directSubsidyRefund)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return paid.subtract(refunded).max(BigDecimal.ZERO);
+    }
+
+    private static BigDecimal directSubsidyRefund(WalletTransaction transaction) {
+        String reference = transaction.getReferenceId();
+        BigDecimal total = transaction.getAmount();
+        if (reference == null || total == null || total.signum() <= 0) return BigDecimal.ZERO;
+        // Preserve reconciliation of refund records created by the older version.
+        if (reference.matches("SUB-\\d+-DIRECT-\\d+")) return total;
+        var semesterReference = SEMESTER_REFUND.matcher(reference);
+        if (semesterReference.matches()) {
+            return new BigDecimal(semesterReference.group(2)).min(total);
+        }
+        return BigDecimal.ZERO;
     }
 
     private SettlementResult settleOutstandingTuition(String maSV, StudentWallet wallet) {

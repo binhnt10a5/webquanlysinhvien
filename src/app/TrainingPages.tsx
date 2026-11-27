@@ -281,7 +281,14 @@ export function SemesterManagement() {
   const statusLabel: Record<string, string> = { upcoming: "Sắp tới", registration: "Đang đăng ký", ongoing: "Đang diễn ra", exam: "Thi", grading: "Nhập điểm", closed: "Đã kết thúc" };
   const statusColor: Record<string, string> = { upcoming: "bg-blue-100 text-blue-700", registration: "bg-violet-100 text-violet-700", ongoing: "bg-emerald-100 text-emerald-700", exam: "bg-amber-100 text-amber-700", grading: "bg-orange-100 text-orange-700", closed: "bg-muted text-muted-foreground" };
 
-  useEffect(() => { loadSemesters(); }, []);
+  useEffect(() => {
+    loadSemesters();
+    const timer = window.setInterval(loadSemesters, 15000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const expired = (s: SemesterDTO) => Boolean(s.registrationEnd && /^\d{4}-\d{2}-\d{2}$/.test(s.registrationEnd) && today > s.registrationEnd);
 
   const loadSemesters = async () => {
     try {
@@ -338,6 +345,7 @@ export function SemesterManagement() {
               { label: "Bắt đầu", key: "startDate", type: "date" },
               { label: "Kết thúc", key: "endDate", type: "date" },
               { label: "Đăng ký từ", key: "registrationStart", type: "date" },
+              { label: "Đăng ký đến", key: "registrationEnd", type: "date" },
               { label: "Khóa", key: "khoaHoc", type: "number" },
             ].map(f => (
               <div key={f.key}>
@@ -360,7 +368,7 @@ export function SemesterManagement() {
           <table className="w-full">
             <thead>
               <tr className="border-b border-border bg-muted/30">
-                {["Mã HK", "Tên học kỳ", "Năm học", "Khóa", "Bắt đầu ĐK", "Kết thúc ĐK", "Bắt đầu HK", "Kết thúc HK", "Trạng thái", "Hành động"].map(h => (
+                {["Mã HK", "Tên học kỳ", "Năm học", "Khóa", "Bắt đầu ĐK", "Kết thúc ĐK", "Bắt đầu HK", "Kết thúc HK", "Trạng thái", "Đăng ký học phần", "Hành động"].map(h => (
                   <th key={h} className="px-3 py-2.5 text-left text-muted-foreground font-medium" style={{ fontSize: "11px" }}>{h}</th>
                 ))}
               </tr>
@@ -379,10 +387,15 @@ export function SemesterManagement() {
                   <td className="px-3 py-2.5">
                     <span className={`px-2 py-0.5 rounded-full font-medium ${statusColor[s.status ?? ""] ?? "bg-muted text-muted-foreground"}`} style={{ fontSize: "11px" }}>{statusLabel[s.status ?? ""] ?? s.status}</span>
                   </td>
+                  <td className="px-3 py-2.5 text-xs">
+                    {expired(s) ? <span className="text-red-600 font-medium">Đã khóa (hết hạn)</span> : s.registrationLocked ? <span className="text-amber-600 font-medium">Đã khóa</span> : !s.registrationStart || !s.registrationEnd ? <span className="text-muted-foreground">Chưa cấu hình</span> : today < s.registrationStart ? <span className="text-muted-foreground">Chưa mở</span> : <span className="text-emerald-600 font-medium">Đang mở</span>}
+                  </td>
                   <td className="px-3 py-2.5">
                     <div className="flex items-center gap-2">
                       <button onClick={() => openEdit(s)} className="text-primary hover:underline" style={{ fontSize: "11px" }}>Sửa</button>
                       <button
+                        disabled={expired(s)}
+                        title={expired(s) ? "Hãy gia hạn đăng ký trước khi mở lại" : undefined}
                         onClick={async () => {
                           try {
                             await semesterAPI.update(s.id!, { registrationLocked: !s.registrationLocked });
@@ -392,9 +405,9 @@ export function SemesterManagement() {
                             toast.error(e.message ?? "Không thể cập nhật trạng thái đăng ký");
                           }
                         }}
-                        className={`text-xs font-medium px-2 py-0.5 rounded border ${s.registrationLocked ? "border-emerald-300 text-emerald-700 hover:bg-emerald-50" : "border-amber-300 text-amber-700 hover:bg-amber-50"}`}
+                        className={`text-xs font-medium px-2 py-0.5 rounded border disabled:opacity-50 disabled:cursor-not-allowed ${s.registrationLocked ? "border-emerald-300 text-emerald-700 hover:bg-emerald-50" : "border-amber-300 text-amber-700 hover:bg-amber-50"}`}
                         style={{ fontSize: "10px" }}>
-                        {s.registrationLocked ? "Mở ĐK" : "Khóa ĐK"}
+                        {expired(s) ? "Hết hạn" : s.registrationLocked ? "Mở ĐK" : "Khóa ĐK"}
                       </button>
                     </div>
                   </td>
@@ -1880,7 +1893,7 @@ export function RegistrationOverview() {
 
 // ─── Grade Oversight ───────────────────────────────────────────────────────────
 
-type GradeEditRow = { maSV: string; hoTen: string; diemQT: string; diemThi: string; };
+type GradeEditRow = { maSV: string; hoTen: string; diemQT: string; diemThi: string; originalThi: string; };
 
 export function GradeOversight() {
   const [semesters, setSemesters] = useState<SemesterDTO[]>([]);
@@ -1896,7 +1909,8 @@ export function GradeOversight() {
   useEffect(() => {
     (async () => {
       try {
-        const [sems, cur] = await Promise.all([semesterAPI.getAll(), semesterAPI.getCurrent()]);
+        const sems = await semesterAPI.getAll();
+        const cur = sems.find(s => s.current && s.status !== "closed");
         setSemesters(sems);
         setSemFilter(cur?.code ?? "");
       } catch (e) { console.error(e); } finally { setLoading(false); }
@@ -1919,17 +1933,18 @@ export function GradeOversight() {
   };
 
   const handleLockGrades = async (maLHP: string) => {
-    try { await gradeAPI.lock(maLHP); toast.success(`Đã khóa điểm lớp ${maLHP}`); loadSections(); }
+    try { await gradeAPI.lock(maLHP); toast.success(`Đã khóa điểm quá trình lớp ${maLHP}`); loadSections(); }
     catch (e) { console.error(e); toast.error("Có lỗi xảy ra"); }
   };
 
   const handleUnlockGrades = async (maLHP: string) => {
-    if (!confirm(`Mở khóa điểm lớp ${maLHP}? Giảng viên có thể sửa điểm lại.`)) return;
-    try { await gradeAPI.unlock(maLHP); toast.success(`Đã mở khóa điểm lớp ${maLHP}`); loadSections(); }
+    if (!confirm(`Mở khóa điểm quá trình lớp ${maLHP}? Giảng viên có thể sửa điểm lại.`)) return;
+    try { await gradeAPI.unlock(maLHP); toast.success(`Đã mở khóa điểm quá trình lớp ${maLHP}`); loadSections(); }
     catch (e) { console.error(e); toast.error("Có lỗi xảy ra"); }
   };
 
   const openGradeEdit = async (sec: ClassSectionDTO) => {
+    setEditRows([]);
     setEditSection(sec);
     try {
       const [regs, grades] = await Promise.all([
@@ -1942,7 +1957,7 @@ export function GradeOversight() {
         let hoTen = r.maSV ?? "";
         try { const sv = await studentAPI.getById(r.maSV!); hoTen = sv.hoTen; } catch {}
         const g = gradeByMaSV[r.maSV!];
-        return { maSV: r.maSV!, hoTen, diemQT: g?.diemQT != null ? String(g.diemQT) : "", diemThi: g?.diemThi != null ? String(g.diemThi) : "" };
+        return { maSV: r.maSV!, hoTen, diemQT: g?.diemQT != null ? String(g.diemQT) : "", diemThi: g?.diemThi != null ? String(g.diemThi) : "", originalThi: g?.diemThi != null ? String(g.diemThi) : "" };
       }));
       setEditRows(rows);
     } catch (e) { console.error(e); toast.error("Không tải được danh sách điểm"); }
@@ -1952,12 +1967,10 @@ export function GradeOversight() {
     if (!editSection) return;
     setSaving(true);
     try {
-      const grades = editRows.map(r => ({
-        maSV: r.maSV,
-        diemQT: r.diemQT !== "" ? Number(r.diemQT) : undefined,
-        diemThi: r.diemThi !== "" ? Number(r.diemThi) : undefined,
-      }));
-      await gradeAPI.saveBatch(editSection.maLHP, grades);
+      const grades = editRows.filter(r=>r.diemThi!==r.originalThi).map(r => ({maSV:r.maSV,diemThi:r.diemThi.trim() === "" ? null : Number(r.diemThi)}));
+      if (!grades.length) { toast.info("Chưa có thay đổi điểm thi"); return; }
+      if (grades.some(r=>r.diemThi!==null && (!Number.isFinite(r.diemThi)||r.diemThi<0||r.diemThi>10))) throw new Error("Điểm thi phải từ 0 đến 10");
+      await gradeAPI.saveExam(editSection.maLHP, grades);
       toast.success("Lưu điểm thành công");
       setEditSection(null);
       loadSections();
@@ -1965,12 +1978,14 @@ export function GradeOversight() {
     finally { setSaving(false); }
   };
 
+  const currentSemester = semesters.some(s=>s.code===semFilter && s.current && s.status!=="closed");
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h2 style={{ fontSize: "16px", fontWeight: 700 }} className="text-foreground">Quản lý điểm</h2>
+        <h2 style={{ fontSize: "16px", fontWeight: 700 }} className="text-foreground">Quản lý điểm thi kết thúc học phần</h2>
         <select value={semFilter} onChange={e => setSemFilter(e.target.value)} className="px-2.5 py-1.5 bg-background border border-border rounded-lg text-foreground" style={{ fontSize: "12px" }}>
-          {[...semesters].reverse().map(s => <option key={s.id} value={s.code}>{s.name}</option>)}
+          <option value="" disabled>Chọn học kỳ</option>
+          {[...semesters].reverse().map(s => <option key={s.id} value={s.code}>{s.name} {s.academicYear ?? ""} {s.current ? "(Hiện hành)" : ""}</option>)}
         </select>
       </div>
 
@@ -1979,7 +1994,7 @@ export function GradeOversight() {
           <table className="w-full">
             <thead>
               <tr className="border-b border-border bg-muted/30">
-                {["Lớp HP", "Môn học", "Giảng viên", "SV", "ĐQT", "ĐThi", "Trạng thái", "Hành động"].map(h => (
+                {["Lớp HP", "Môn học", "Giảng viên", "SV", "ĐQT", "ĐThi", "Khóa quá trình", "Hành động"].map(h => (
                   <th key={h} className="px-3 py-2.5 text-left text-muted-foreground font-medium" style={{ fontSize: "11px" }}>{h}</th>
                 ))}
               </tr>
@@ -2001,7 +2016,7 @@ export function GradeOversight() {
                         <div className="h-1.5 w-14 bg-muted rounded-full overflow-hidden">
                           <div className="h-full bg-blue-500 rounded-full" style={{ width: grades.length ? `${(hasQT/grades.length)*100}%` : "0%" }} />
                         </div>
-                        <span style={{ fontSize: "11px" }} className="text-muted-foreground">{hasQT}/{grades.length}</span>
+                        <span style={{ fontSize: "11px" }} className="text-muted-foreground">{hasQT}/{sec.siSoHienTai ?? 0}</span>
                       </div>
                     </td>
                     <td className="px-3 py-2.5">
@@ -2009,26 +2024,26 @@ export function GradeOversight() {
                         <div className="h-1.5 w-14 bg-muted rounded-full overflow-hidden">
                           <div className="h-full bg-emerald-500 rounded-full" style={{ width: grades.length ? `${(hasThi/grades.length)*100}%` : "0%" }} />
                         </div>
-                        <span style={{ fontSize: "11px" }} className="text-muted-foreground">{hasThi}/{grades.length}</span>
+                        <span style={{ fontSize: "11px" }} className="text-muted-foreground">{hasThi}/{sec.siSoHienTai ?? 0}</span>
                       </div>
                     </td>
                     <td className="px-3 py-2.5">
-                      <span className={`px-2 py-0.5 rounded-full font-medium ${locked ? "bg-muted text-muted-foreground" : hasThi === grades.length && grades.length > 0 ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`} style={{ fontSize: "11px" }}>
-                        {locked ? "Đã khóa" : hasThi === grades.length && grades.length > 0 ? "Đủ điểm" : "Chưa đủ"}
+                      <span className={`px-2 py-0.5 rounded-full font-medium ${locked ? "bg-muted text-muted-foreground" : hasThi === (sec.siSoHienTai ?? 0) && hasThi > 0 ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`} style={{ fontSize: "11px" }}>
+                        {locked ? "Đã khóa QT" : hasThi === (sec.siSoHienTai ?? 0) && hasThi > 0 ? "Đủ điểm" : "Chưa đủ"}
                       </span>
                     </td>
                     <td className="px-3 py-2.5">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <button onClick={() => openGradeEdit(sec)} className="flex items-center gap-1 px-2 py-1 bg-blue-100 text-blue-700 hover:bg-blue-200 rounded-lg transition" style={{ fontSize: "11px", fontWeight: 600 }}>
-                          <Pencil className="w-3 h-3" /> Sửa
+                        <button disabled={!currentSemester} onClick={() => openGradeEdit(sec)} className="flex items-center gap-1 px-2 py-1 bg-blue-100 text-blue-700 hover:bg-blue-200 rounded-lg transition" style={{ fontSize: "11px", fontWeight: 600 }}>
+                          <Pencil className="w-3 h-3" /> Nhập điểm thi
                         </button>
                         {!locked ? (
-                          <button onClick={() => handleLockGrades(sec.maLHP)} className="flex items-center gap-1 px-2 py-1 bg-rose-100 text-rose-700 hover:bg-rose-200 rounded-lg transition" style={{ fontSize: "11px", fontWeight: 600 }}>
-                            <Lock className="w-3 h-3" /> Khóa
+                          <button disabled={!currentSemester} onClick={() => handleLockGrades(sec.maLHP)} className="flex items-center gap-1 px-2 py-1 bg-rose-100 text-rose-700 hover:bg-rose-200 rounded-lg transition" style={{ fontSize: "11px", fontWeight: 600 }}>
+                            <Lock className="w-3 h-3" /> Khóa QT
                           </button>
                         ) : (
-                          <button onClick={() => handleUnlockGrades(sec.maLHP)} className="flex items-center gap-1 px-2 py-1 bg-amber-100 text-amber-700 hover:bg-amber-200 rounded-lg transition" style={{ fontSize: "11px", fontWeight: 600 }}>
-                            <LockOpen className="w-3 h-3" /> Mở khóa
+                          <button disabled={!currentSemester} onClick={() => handleUnlockGrades(sec.maLHP)} className="flex items-center gap-1 px-2 py-1 bg-amber-100 text-amber-700 hover:bg-amber-200 rounded-lg transition" style={{ fontSize: "11px", fontWeight: 600 }}>
+                            <LockOpen className="w-3 h-3" /> Mở khóa QT
                           </button>
                         )}
                       </div>
@@ -2047,7 +2062,7 @@ export function GradeOversight() {
           <div className="bg-card rounded-xl border border-border shadow-xl w-full max-w-2xl max-h-[90vh] flex flex-col">
             <div className="flex items-center justify-between px-5 py-4 border-b border-border">
               <div>
-                <p style={{ fontSize: "15px", fontWeight: 700 }} className="text-foreground">Nhập / Sửa điểm — {editSection.maLHP}</p>
+                <p style={{ fontSize: "15px", fontWeight: 700 }} className="text-foreground">Nhập điểm thi — {editSection.maLHP}</p>
                 <p style={{ fontSize: "12px" }} className="text-muted-foreground">{editSection.tenMH ?? editSection.maMH} · {editSection.tenGV ?? editSection.maGV}</p>
               </div>
               <button onClick={() => setEditSection(null)} className="p-1.5 rounded-lg hover:bg-muted transition"><X className="w-4 h-4 text-muted-foreground" /></button>
@@ -2056,7 +2071,7 @@ export function GradeOversight() {
               <table className="w-full">
                 <thead className="sticky top-0 bg-muted/50">
                   <tr>
-                    {["Mã SV", "Họ tên", "ĐQT (40%)", "ĐThi (60%)", "Tổng kết"].map(h => (
+                    {["Mã SV", "Họ tên", "ĐQT (50%)", "ĐThi (50%)", "Tổng kết"].map(h => (
                       <th key={h} className="px-3 py-2 text-left text-muted-foreground font-medium" style={{ fontSize: "11px" }}>{h}</th>
                     ))}
                   </tr>
@@ -2065,15 +2080,13 @@ export function GradeOversight() {
                   {editRows.map((row, i) => {
                     const qt = parseFloat(row.diemQT);
                     const thi = parseFloat(row.diemThi);
-                    const tk = (!isNaN(qt) && !isNaN(thi)) ? (qt * 0.4 + thi * 0.6).toFixed(1) : "—";
+                    const tk = (!isNaN(qt) && !isNaN(thi)) ? (Math.round((qt * 0.5 + thi * 0.5)*10)/10).toFixed(1) : "—";
                     return (
                       <tr key={row.maSV} className="hover:bg-muted/20">
                         <td className="px-3 py-1.5 text-muted-foreground" style={{ fontSize: "12px" }}>{row.maSV}</td>
                         <td className="px-3 py-1.5 text-foreground" style={{ fontSize: "12px" }}>{row.hoTen}</td>
                         <td className="px-3 py-1.5">
-                          <input type="number" min="0" max="10" step="0.1" value={row.diemQT} placeholder="—"
-                            onChange={e => { const r = [...editRows]; r[i] = { ...r[i], diemQT: e.target.value }; setEditRows(r); }}
-                            className="w-16 px-2 py-1 bg-background border border-border rounded text-center text-foreground focus:outline-none focus:ring-1 focus:ring-primary" style={{ fontSize: "12px" }} />
+                          <span className="text-muted-foreground">{row.diemQT || "Chưa đủ điểm"}</span>
                         </td>
                         <td className="px-3 py-1.5">
                           <input type="number" min="0" max="10" step="0.1" value={row.diemThi} placeholder="—"
@@ -2089,7 +2102,7 @@ export function GradeOversight() {
             </div>
             <div className="px-5 py-3 border-t border-border flex justify-end gap-2">
               <button onClick={() => setEditSection(null)} className="px-4 py-1.5 border border-border rounded-lg text-foreground hover:bg-muted transition" style={{ fontSize: "13px" }}>Hủy</button>
-              <button onClick={handleSaveGrades} disabled={saving} className="flex items-center gap-1.5 px-4 py-1.5 bg-primary text-primary-foreground rounded-lg hover:opacity-90 transition" style={{ fontSize: "13px", fontWeight: 600 }}>
+              <button onClick={handleSaveGrades} disabled={saving || !editRows.some(r=>r.diemThi!==r.originalThi)} className="flex items-center gap-1.5 px-4 py-1.5 bg-primary text-primary-foreground rounded-lg hover:opacity-90 transition" style={{ fontSize: "13px", fontWeight: 600 }}>
                 <Save className="w-3.5 h-3.5" /> {saving ? "Đang lưu..." : "Lưu điểm"}
               </button>
             </div>

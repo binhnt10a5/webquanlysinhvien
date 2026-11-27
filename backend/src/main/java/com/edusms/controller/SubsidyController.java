@@ -24,15 +24,17 @@ public class SubsidyController {
     private final StudentRepository studentRepo;
     private final SubsidyPolicyRepository policyRepo;
     private final TuitionService tuitionService;
+    private final SemesterRepository semesterRepo;
 
     @Value("${app.upload.dir:uploads/subsidy}")
     private String uploadDir;
 
     public SubsidyController(SubsidyApplicationRepository a, UserRepository u,
                              StudentRepository s, SubsidyPolicyRepository p,
-                             TuitionService tuitionService) {
+                             TuitionService tuitionService, SemesterRepository semesterRepo) {
         appRepo = a; userRepo = u; studentRepo = s; policyRepo = p;
         this.tuitionService = tuitionService;
+        this.semesterRepo = semesterRepo;
     }
 
     // ─── Sinh viên nộp đơn (có file) ────────────────────────────────────
@@ -52,10 +54,19 @@ public class SubsidyController {
             return ResponseEntity.badRequest().body(ApiResponse.error("Chính sách miễn giảm không tồn tại hoặc đã ngừng áp dụng"));
         }
 
+        if (maHK == null || maHK.isBlank() || !semesterRepo.existsByCode(maHK.trim())) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Vui lòng chọn học kỳ hợp lệ"));
+        }
+        String semester = maHK.trim();
+        boolean duplicate = appRepo.findByMaSVOrderByNgayNopDesc(maSV).stream()
+                .anyMatch(a -> ("pending".equals(a.getTrangThai()) || "approved".equals(a.getTrangThai()))
+                        && (a.getMaHK() == null || a.getMaHK().isBlank() || semester.equals(a.getMaHK())));
+        if (duplicate) return ResponseEntity.badRequest().body(ApiResponse.error("Học kỳ này đã có đơn chờ duyệt hoặc được duyệt"));
+
         SubsidyApplication app = new SubsidyApplication();
         app.setMaSV(maSV);
         app.setDienChinhSach(dienChinhSach);
-        app.setMaHK((maHK != null && !maHK.isEmpty()) ? maHK : null);
+        app.setMaHK(semester);
         app.setTrangThai("pending");
         app.setNgayNop(LocalDateTime.now());
 
@@ -148,7 +159,7 @@ public class SubsidyController {
     @PreAuthorize("hasAnyRole('TRAINING', 'ADMIN')")
     @Transactional
     public ResponseEntity<?> approve(@PathVariable Long id) {
-        var appOpt = appRepo.findById(id);
+        var appOpt = appRepo.findByIdForUpdate(id);
         if (appOpt.isEmpty()) return ResponseEntity.status(404).body(ApiResponse.error("Không tìm thấy đơn"));
 
         SubsidyApplication app = appOpt.get();
@@ -159,6 +170,12 @@ public class SubsidyController {
         if (policyOpt.isEmpty() || !Boolean.TRUE.equals(policyOpt.get().getActive())) {
             return ResponseEntity.badRequest().body(ApiResponse.error("Chính sách miễn giảm không còn hiệu lực"));
         }
+        if (app.getMaHK() == null || app.getMaHK().isBlank() || !semesterRepo.existsByCode(app.getMaHK())) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Đơn chưa có học kỳ hợp lệ. Vui lòng từ chối và yêu cầu sinh viên nộp lại"));
+        }
+        boolean alreadyApproved = appRepo.findByMaSVAndTrangThai(app.getMaSV(), "approved").stream()
+                .anyMatch(a -> a.getMaHK() == null || a.getMaHK().isBlank() || app.getMaHK().equals(a.getMaHK()));
+        if (alreadyApproved) return ResponseEntity.badRequest().body(ApiResponse.error("Học kỳ này đã có chính sách được duyệt"));
         int mucGiam = policyOpt.get().getMucGiam();
 
         String username = (String) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
@@ -186,7 +203,7 @@ public class SubsidyController {
     @PreAuthorize("hasAnyRole('TRAINING', 'ADMIN')")
     @Transactional
     public ResponseEntity<?> reject(@PathVariable Long id, @RequestBody(required = false) Map<String, String> body) {
-        var appOpt = appRepo.findById(id);
+        var appOpt = appRepo.findByIdForUpdate(id);
         if (appOpt.isEmpty()) return ResponseEntity.status(404).body(ApiResponse.error("Không tìm thấy đơn"));
         SubsidyApplication app = appOpt.get();
         if (!"pending".equals(app.getTrangThai()))

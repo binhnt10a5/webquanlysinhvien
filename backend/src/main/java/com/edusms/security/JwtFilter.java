@@ -12,6 +12,9 @@ import java.util.List;
 public class JwtFilter extends OncePerRequestFilter {
     private final JwtUtil jwtUtil;
     public JwtFilter(JwtUtil jwtUtil) { this.jwtUtil = jwtUtil; }
+    // SSE completion uses an async servlet dispatch; restore authentication from the original header.
+    @Override
+    protected boolean shouldNotFilterAsyncDispatch() { return false; }
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
             throws ServletException, IOException {

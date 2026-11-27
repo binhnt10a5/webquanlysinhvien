@@ -3,6 +3,7 @@ package com.edusms.controller;
 import com.edusms.dto.ApiResponse;
 import com.edusms.entity.*;
 import com.edusms.repository.*;
+import com.edusms.service.ScheduleNotificationService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,17 +20,19 @@ public class AISchedulingController {
     private final TeacherRepository teacherRepo;
     private final RoomRepository roomRepo;
     private final ScheduleSessionRepository scheduleSessionRepo;
+    private final ScheduleNotificationService scheduleNotifications;
 
     public AISchedulingController(ClassSectionRepository classSectionRepo,
                                   CourseRepository courseRepo,
                                   TeacherRepository teacherRepo,
                                   RoomRepository roomRepo,
-                                  ScheduleSessionRepository scheduleSessionRepo) {
+                                  ScheduleSessionRepository scheduleSessionRepo, ScheduleNotificationService scheduleNotifications) {
         this.classSectionRepo = classSectionRepo;
         this.courseRepo = courseRepo;
         this.teacherRepo = teacherRepo;
         this.roomRepo = roomRepo;
         this.scheduleSessionRepo = scheduleSessionRepo;
+        this.scheduleNotifications = scheduleNotifications;
     }
 
     @PostMapping
@@ -177,6 +180,7 @@ public class AISchedulingController {
 
                                 // Đồng bộ sang bảng lịch dạy cá nhân ScheduleSession
                                 syncScheduleSession(saved, course.getTenMH(), teacher.getHoTen());
+                                scheduleNotifications.publish(null, scheduleNotifications.capture(saved));
 
                                 scheduledList.add(Map.of(
                                         "maLHP", saved.getMaLHP(),

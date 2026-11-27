@@ -1,10 +1,12 @@
 import { useState, useEffect, useMemo } from "react";
-import { AppUser, classSectionAPI, ClassSectionDTO, registrationAPI, RegistrationDTO, semesterAPI, BASE_URL, getToken, expireSession } from "./services/api";
+import { AppUser, classSectionAPI, ClassSectionDTO, BASE_URL, getToken, expireSession } from "./services/api";
 import {
   BookOpen, Plus, Edit2, Trash2, X, ChevronLeft, ChevronRight,
   Clock, CheckCircle2, AlertCircle, Award, Send, Eye, Star
 } from "lucide-react";
 import { toast } from "sonner";
+import { learningSemesterLabel } from "./services/currentLearning";
+import type { CurrentLearning } from "./services/currentLearning";
 
 // ─── HTTP helper ──────────────────────────────────────────────────────────────
 function buildHeaders(): HeadersInit {
@@ -109,7 +111,7 @@ export function TeacherAssignments({ user }: { user: AppUser }) {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    classSectionAPI.getAll({ maGV: user.refId })
+    classSectionAPI.getAll({ maGV: user.refId, currentOnly: true })
       .then(setClasses)
       .catch(() => toast.error("Không thể tải danh sách lớp"))
       .finally(() => setLoadingClasses(false));
@@ -520,10 +522,11 @@ interface EnrichedAssignment extends AssignmentDTO {
 
 export function StudentAssignments({ user: _ }: { user: AppUser }) {
   const [assignments, setAssignments] = useState<EnrichedAssignment[]>([]);
-  const [mySubmissions, setMySubmissions] = useState<SubmissionDTO[]>([]);
+  const [learning, setLearning] = useState<CurrentLearning | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [classFilter, setClassFilter] = useState("all");
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<AssignFilter>("all");
-  const [showHistory, setShowHistory] = useState(false);
   const [submitModal, setSubmitModal] = useState<EnrichedAssignment | null>(null);
   const [viewModal, setViewModal] = useState<EnrichedAssignment | null>(null);
   const [submitForm, setSubmitForm] = useState({ fileUrl: "", nhanXetCuaSV: "" });
@@ -532,32 +535,18 @@ export function StudentAssignments({ user: _ }: { user: AppUser }) {
   useEffect(() => {
     const fetchAll = async () => {
       try {
-        const [regs, subs, semesters] = await Promise.all([
-          registrationAPI.getMy(),
-          http.get<SubmissionDTO[]>("/assignments/my-submissions").catch(() => [] as SubmissionDTO[]),
-          semesterAPI.getAll(),
+        const [data, subs] = await Promise.all([
+          http.get<CurrentLearning>("/student-learning/current"),
+          http.get<SubmissionDTO[]>("/assignments/my-submissions"),
         ]);
-        setMySubmissions(subs);
-        const currentSemesterCode = semesters.find(semester => semester.current)?.code;
-
-        const results = await Promise.allSettled(
-          regs.filter(r => r.maLHP && r.maHK).map(r => http.get<AssignmentDTO[]>(`/assignments/section/${r.maLHP}`).then(list => ({ list, maLHP: r.maLHP!, maHK: r.maHK! })))
+        setLearning(data);
+        const results = await Promise.all(
+          data.classes.map(r => http.get<AssignmentDTO[]>(`/assignments/section/${encodeURIComponent(r.maLHP)}`).then(list => ({ list, maLHP: r.maLHP, maHK: r.maHK })))
         );
-
-        const all: EnrichedAssignment[] = [];
-        for (const res of results) {
-          if (res.status === "fulfilled") {
-            for (const a of res.value.list) {
-              all.push({
-                ...a,
-                maLHP: res.value.maLHP,
-                maHK: res.value.maHK,
-                isArchived: res.value.maHK !== currentSemesterCode,
-                submission: subs.find(s => s.assignmentId === a.id),
-              });
-            }
-          }
-        }
+        const all: EnrichedAssignment[] = results.flatMap(r => r.list.map(a => ({
+          ...a, maLHP: r.maLHP, maHK: r.maHK, isArchived: false,
+          submission: subs.find(s => s.assignmentId === a.id),
+        })));
         all.sort((a, b) => {
           if (!a.deadline) return 1;
           if (!b.deadline) return -1;
@@ -565,7 +554,7 @@ export function StudentAssignments({ user: _ }: { user: AppUser }) {
         });
         setAssignments(all);
       } catch (e) {
-        toast.error("Không thể tải danh sách bài tập");
+        setLoadError("Không thể tải danh sách bài tập. Vui lòng tải lại trang.");
       } finally {
         setLoading(false);
       }
@@ -574,7 +563,7 @@ export function StudentAssignments({ user: _ }: { user: AppUser }) {
   }, []);
 
   const now = new Date();
-  const visibleAssignments = assignments.filter(a => a.isArchived === showHistory);
+  const visibleAssignments = assignments.filter(a => classFilter === "all" || a.maLHP === classFilter);
 
   const filtered = visibleAssignments.filter(a => {
     const sub = a.submission;
@@ -594,8 +583,7 @@ export function StudentAssignments({ user: _ }: { user: AppUser }) {
       setSubmitModal(null);
       setSubmitForm({ fileUrl: "", nhanXetCuaSV: "" });
       // Refresh
-      const subs = await http.get<SubmissionDTO[]>("/assignments/my-submissions").catch(() => [] as SubmissionDTO[]);
-      setMySubmissions(subs);
+      const subs = await http.get<SubmissionDTO[]>("/assignments/my-submissions");
       setAssignments(prev => prev.map(a => ({ ...a, submission: subs.find(s => s.assignmentId === a.id) })));
     } catch (e: any) { toast.error(e.message); }
     finally { setSubmitting(false); }
@@ -607,22 +595,15 @@ export function StudentAssignments({ user: _ }: { user: AppUser }) {
     <div className="p-4 space-y-4">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Bài tập</h1>
-        <p className="text-gray-500 mt-1">Bài tập cũ được lưu trong lịch sử, không bị xóa khi kết thúc học kỳ.</p>
+        <p className="text-gray-500 mt-1">{learningSemesterLabel(learning?.semester ?? null)}</p>
       </div>
-
-      <div className="flex gap-2 border-b">
-        <button
-          onClick={() => { setShowHistory(false); setFilter("all"); }}
-          className={`px-4 py-2 text-sm font-medium border-b-2 ${!showHistory ? "border-violet-600 text-violet-700" : "border-transparent text-gray-500 hover:text-gray-700"}`}
-        >
-          Đang học ({assignments.filter(a => !a.isArchived).length})
-        </button>
-        <button
-          onClick={() => { setShowHistory(true); setFilter("all"); }}
-          className={`px-4 py-2 text-sm font-medium border-b-2 ${showHistory ? "border-violet-600 text-violet-700" : "border-transparent text-gray-500 hover:text-gray-700"}`}
-        >
-          Lịch sử ({assignments.filter(a => a.isArchived).length})
-        </button>
+      {(loadError || learning?.warning) && <div role="alert" className="rounded-lg bg-amber-50 border border-amber-200 text-amber-800 p-3 text-sm">{loadError || learning?.warning}</div>}
+      <div className="flex flex-wrap items-center gap-3 bg-white border rounded-xl p-3">
+        <span className="text-sm font-medium text-gray-700">Học phần đang học ({learning?.classes.length ?? 0})</span>
+        <select aria-label="Lọc bài tập theo học phần" value={classFilter} onChange={e => { setClassFilter(e.target.value); setFilter("all"); }} className="border rounded-lg px-3 py-2 text-sm bg-white text-gray-700 max-w-full">
+          <option value="all">Tất cả học phần</option>
+          {learning?.classes.map(c => <option key={c.maLHP} value={c.maLHP}>{c.tenMH} ({c.maLHP})</option>)}
+        </select>
       </div>
 
       {/* Filter tabs */}
@@ -644,7 +625,7 @@ export function StudentAssignments({ user: _ }: { user: AppUser }) {
         {filtered.length === 0 && (
           <div className="flex flex-col items-center justify-center h-48 bg-white rounded-xl border text-gray-400">
             <BookOpen className="w-12 h-12 mb-3" />
-            <p>Không có bài tập nào</p>
+            <p>{loadError || learning?.warning || (learning?.classes.length === 0 ? "Chưa đăng ký học phần trong học kỳ hiện tại" : "Chưa có bài tập phù hợp")}</p>
           </div>
         )}
         {filtered.map(a => {
@@ -662,7 +643,7 @@ export function StudentAssignments({ user: _ }: { user: AppUser }) {
               <div className="flex items-start justify-between gap-4">
                 <div className="flex-1">
                   <div className="flex items-center gap-2 mb-1">
-                    <span className="text-xs text-gray-400 font-mono">{a.maLHP}</span>
+                    <span className="text-xs font-medium text-violet-700">{learning?.classes.find(c => c.maLHP === a.maLHP)?.tenMH ?? a.maLHP} · {a.maLHP}</span>
                     {a.isArchived && <span className="px-2 py-0.5 rounded-full text-xs bg-gray-100 text-gray-600">Lịch sử · {a.maHK}</span>}
                     {statusEl}
                   </div>
@@ -688,7 +669,7 @@ export function StudentAssignments({ user: _ }: { user: AppUser }) {
                     <button onClick={() => setViewModal(a)} className="flex items-center gap-1 text-sm text-violet-600 hover:text-violet-800 border border-violet-200 px-3 py-1.5 rounded-lg hover:bg-violet-50">
                       <Eye className="w-3.5 h-3.5" /> Xem bài
                     </button>
-                  ) : !a.isArchived && !overdue ? (
+                  ) : !a.isArchived && !overdue && a.trangThai?.toLowerCase() !== "closed" ? (
                     <button onClick={() => { setSubmitModal(a); setSubmitForm({ fileUrl: "", nhanXetCuaSV: "" }); }} className="flex items-center gap-1 text-sm text-white bg-violet-600 hover:bg-violet-700 px-3 py-1.5 rounded-lg">
                       <Send className="w-3.5 h-3.5" /> Nộp bài
                     </button>

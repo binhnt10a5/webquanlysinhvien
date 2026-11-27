@@ -1,13 +1,10 @@
 package com.edusms.controller;
 
 import com.edusms.entity.Assignment;
-import com.edusms.entity.ClassSection;
-import com.edusms.entity.Semester;
 import com.edusms.entity.Submission;
 import com.edusms.repository.AssignmentRepository;
-import com.edusms.repository.ClassSectionRepository;
-import com.edusms.repository.SemesterRepository;
 import com.edusms.repository.SubmissionRepository;
+import com.edusms.service.CurrentLearningService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,17 +22,15 @@ import static org.mockito.Mockito.*;
 class AssignmentControllerTest {
     private AssignmentRepository assignmentRepo;
     private SubmissionRepository submissionRepo;
-    private ClassSectionRepository classSectionRepo;
-    private SemesterRepository semesterRepo;
+    private CurrentLearningService learning;
     private AssignmentController controller;
 
     @BeforeEach
     void setUp() {
         assignmentRepo = mock(AssignmentRepository.class);
         submissionRepo = mock(SubmissionRepository.class);
-        classSectionRepo = mock(ClassSectionRepository.class);
-        semesterRepo = mock(SemesterRepository.class);
-        controller = new AssignmentController(assignmentRepo, submissionRepo, classSectionRepo, semesterRepo);
+        learning = mock(CurrentLearningService.class);
+        controller = new AssignmentController(assignmentRepo, submissionRepo, learning);
 
         var authentication = new UsernamePasswordAuthenticationToken("student-user", "password");
         authentication.setDetails("SV-1");
@@ -62,10 +57,7 @@ class AssignmentControllerTest {
     void submitRejectsAssignmentFromArchivedSemester() {
         when(assignmentRepo.findById(1L)).thenReturn(Optional.of(Assignment.builder()
                 .id(1L).maLHP("DEMO-OLD").trangThai("open").build()));
-        when(classSectionRepo.findById("DEMO-OLD")).thenReturn(Optional.of(
-                ClassSection.builder().maLHP("DEMO-OLD").maHK("DEMO-TERM").build()));
-        when(semesterRepo.findByCurrentTrue()).thenReturn(Optional.of(
-                Semester.builder().code("HK104").current(true).build()));
+        when(learning.canSubmit("SV-1", "DEMO-OLD")).thenReturn(false);
 
         var response = controller.submit(1L, Map.of());
 
@@ -77,10 +69,7 @@ class AssignmentControllerTest {
     void submitAllowsOpenAssignmentInCurrentSemester() {
         when(assignmentRepo.findById(1L)).thenReturn(Optional.of(Assignment.builder()
                 .id(1L).maLHP("CURRENT-SECTION").trangThai("open").build()));
-        when(classSectionRepo.findById("CURRENT-SECTION")).thenReturn(Optional.of(
-                ClassSection.builder().maLHP("CURRENT-SECTION").maHK("HK104").build()));
-        when(semesterRepo.findByCurrentTrue()).thenReturn(Optional.of(
-                Semester.builder().code("HK104").current(true).build()));
+        when(learning.canSubmit("SV-1", "CURRENT-SECTION")).thenReturn(true);
         when(submissionRepo.findByAssignmentIdAndMaSV(1L, "SV-1")).thenReturn(Optional.empty());
         when(submissionRepo.save(any(Submission.class))).thenAnswer(invocation -> invocation.getArgument(0));
 

@@ -161,7 +161,7 @@ class TuitionServiceTest {
         when(tuitionRepo.findByMaSV("SV-1")).thenReturn(List.of(tuition));
         when(tuitionRepo.findByMaSVAndMaHK("SV-1", "HK-1")).thenReturn(Optional.of(tuition));
         when(tuitionRepo.save(any(Tuition.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        when(walletService.refundSubsidy("SV-1", new BigDecimal("500"), "HK-1", "SUB-7-REG-3"))
+        when(walletService.refundSubsidy("SV-1", new BigDecimal("500"), "HK-1", "SUB-7-SEM-8-DIR-0"))
                 .thenReturn(true);
 
         TuitionService.SubsidyUpdate result = service.applyApprovedSubsidy(application, 50);
@@ -172,7 +172,7 @@ class TuitionServiceTest {
         assertEquals(BigDecimal.ZERO, tuition.getSoDu());
         assertEquals(1, result.appliedTo());
         assertEquals(new BigDecimal("500"), result.refundedAmount());
-        verify(walletService).refundSubsidy("SV-1", new BigDecimal("500"), "HK-1", "SUB-7-REG-3");
+        verify(walletService).refundSubsidy("SV-1", new BigDecimal("500"), "HK-1", "SUB-7-SEM-8-DIR-0");
     }
 
     @Test
@@ -201,7 +201,7 @@ class TuitionServiceTest {
         when(registrationRepo.findByMaSV("SV-1")).thenReturn(List.of());
         when(tuitionRepo.findByMaSV("SV-1")).thenReturn(List.of(tuition));
         when(tuitionRepo.save(any(Tuition.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        when(walletService.refundSubsidy("SV-1", new BigDecimal("500"), "HK-1", "SUB-10-TUITION-9"))
+        when(walletService.refundSubsidy("SV-1", new BigDecimal("500"), "HK-1", "SUB-10-SEM-9-DIR-0"))
                 .thenReturn(true);
 
         TuitionService.SubsidyUpdate result = service.applyApprovedSubsidy(application, 50);
@@ -210,6 +210,6 @@ class TuitionServiceTest {
         assertEquals(new BigDecimal("500"), tuition.getSoTienDaDong());
         assertEquals(BigDecimal.ZERO, tuition.getSoDu());
         assertEquals(new BigDecimal("500"), result.refundedAmount());
-        verify(walletService).refundSubsidy("SV-1", new BigDecimal("500"), "HK-1", "SUB-10-TUITION-9");
+        verify(walletService).refundSubsidy("SV-1", new BigDecimal("500"), "HK-1", "SUB-10-SEM-9-DIR-0");
     }
 }

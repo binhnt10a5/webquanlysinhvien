@@ -1,10 +1,12 @@
 import { useState, useEffect } from "react";
-import { AppUser, classSectionAPI, ClassSectionDTO, registrationAPI, RegistrationDTO, BASE_URL, getToken, expireSession } from "./services/api";
+import { AppUser, classSectionAPI, ClassSectionDTO, BASE_URL, getToken, expireSession } from "./services/api";
 import {
   FileText, Trash2, Eye, EyeOff, Upload, X, FolderOpen, Filter,
   ExternalLink, File, Film
 } from "lucide-react";
 import { toast } from "sonner";
+import { learningSemesterLabel } from "./services/currentLearning";
+import type { CurrentLearning } from "./services/currentLearning";
 
 // ─── HTTP helper ──────────────────────────────────────────────────────────────
 function buildHeaders(): HeadersInit {
@@ -86,7 +88,7 @@ export function TeacherDocuments({ user }: { user: AppUser }) {
   const [uploading, setUploading] = useState(false);
 
   useEffect(() => {
-    classSectionAPI.getAll({ maGV: user.refId })
+    classSectionAPI.getAll({ maGV: user.refId, currentOnly: true })
       .then(setClasses)
       .catch(() => toast.error("Không thể tải danh sách lớp"))
       .finally(() => setLoadingClasses(false));
@@ -182,7 +184,7 @@ export function TeacherDocuments({ user }: { user: AppUser }) {
           <>
             <div className="flex items-center justify-between mb-6">
               <div>
-                <h1 className="text-xl font-bold text-gray-900">Tài liệu lớp {selectedClass}</h1>
+                <h1 className="text-xl font-bold text-gray-900">Tài liệu: {classes.find(r => r.maLHP === selectedClass)?.tenMH ?? selectedClass}</h1>
                 <p className="text-sm text-gray-500">{docs.length} tài liệu</p>
               </div>
               <button
@@ -287,7 +289,9 @@ export function TeacherDocuments({ user }: { user: AppUser }) {
 type DocFilter = "all" | "PDF" | "DOCX" | "PPTX" | "Video";
 
 export function StudentDocuments({ user: _ }: { user: AppUser }) {
-  const [registrations, setRegistrations] = useState<RegistrationDTO[]>([]);
+  const [learning, setLearning] = useState<CurrentLearning | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const registrations = learning?.classes ?? [];
   const [selectedClass, setSelectedClass] = useState<string>("");
   const [docs, setDocs] = useState<DocumentDTO[]>([]);
   const [loadingRegs, setLoadingRegs] = useState(true);
@@ -295,20 +299,32 @@ export function StudentDocuments({ user: _ }: { user: AppUser }) {
   const [filter, setFilter] = useState<DocFilter>("all");
 
   useEffect(() => {
-    registrationAPI.getMy()
-      .then(setRegistrations)
-      .catch(() => toast.error("Không thể tải danh sách lớp"))
-      .finally(() => setLoadingRegs(false));
+    let active = true;
+    http.get<CurrentLearning>("/student-learning/current")
+      .then(data => { if (active) setLearning(data); })
+      .catch(() => { if (active) setLoadError("Không thể tải danh sách học phần. Vui lòng tải lại trang."); })
+      .finally(() => { if (active) setLoadingRegs(false); });
+    return () => { active = false; };
   }, []);
 
+  useEffect(() => {
+    if (!selectedClass) return;
+    let active = true;
+    setDocs([]);
+    setLoadingDocs(true);
+    http.get<DocumentDTO[]>(`/documents/section/${encodeURIComponent(selectedClass)}`)
+      .then(d => { if (active) setDocs(d.filter(doc => doc.hienThi !== false)); })
+      .catch(() => { if (active) toast.error("Không thể tải tài liệu"); })
+      .finally(() => { if (active) setLoadingDocs(false); });
+    return () => { active = false; };
+  }, [selectedClass]);
+
   const selectClass = (maLHP: string) => {
+    if (maLHP === selectedClass) return;
+    setDocs([]);
+    setLoadingDocs(true);
     setSelectedClass(maLHP);
     setFilter("all");
-    setLoadingDocs(true);
-    http.get<DocumentDTO[]>(`/documents/section/${maLHP}`)
-      .then(d => setDocs(d.filter(doc => doc.hienThi !== false)))
-      .catch(() => toast.error("Không thể tải tài liệu"))
-      .finally(() => setLoadingDocs(false));
   };
 
   const filteredDocs = docs.filter(d => {
@@ -321,19 +337,20 @@ export function StudentDocuments({ user: _ }: { user: AppUser }) {
       {/* Left sidebar */}
       <div className="w-64 bg-white border-r flex-shrink-0 overflow-y-auto">
         <div className="px-3 py-3 border-b">
-          <h2 className="font-semibold text-sm text-gray-900">Lớp đã đăng ký</h2>
+          <h2 className="font-semibold text-sm text-gray-900">Học phần đang học ({registrations.length})</h2>
+          <p className="text-xs text-violet-600 mt-1">{learningSemesterLabel(learning?.semester ?? null)}</p>
         </div>
         {loadingRegs ? <Spinner /> : (
           <div className="p-1.5">
-            {registrations.length === 0 && <p className="text-xs text-gray-400 px-3 py-4">Chưa đăng ký lớp nào</p>}
+            {registrations.length === 0 && <p className="text-xs text-gray-500 px-3 py-4">{loadError || learning?.warning || "Chưa đăng ký học phần trong học kỳ hiện tại"}</p>}
             {registrations.map(r => (
               <button
-                key={r.id}
+                key={r.maLHP}
                 onClick={() => r.maLHP && selectClass(r.maLHP)}
                 className={`w-full text-left px-3 py-2.5 rounded-lg mb-0.5 transition-colors ${selectedClass === r.maLHP ? "bg-violet-50 text-violet-700 border border-violet-200" : "hover:bg-gray-50 text-gray-700"}`}
               >
-                <p className="font-medium text-sm">{r.maLHP}</p>
-                <p className="text-xs text-gray-400 mt-0.5">{r.ngayDangKy ? `Đăng ký: ${new Date(r.ngayDangKy).toLocaleDateString("vi-VN")}` : ""}</p>
+                <p className="font-medium text-sm">{r.tenMH}</p>
+                <p className="text-xs text-gray-500 mt-0.5">{r.maLHP}</p>
               </button>
             ))}
           </div>
@@ -352,7 +369,7 @@ export function StudentDocuments({ user: _ }: { user: AppUser }) {
           <>
             <div className="flex items-center justify-between mb-3">
               <div>
-                <h1 className="text-lg font-bold text-gray-900">Tài liệu lớp {selectedClass}</h1>
+                <h1 className="text-lg font-bold text-gray-900">Tài liệu: {registrations.find(r => r.maLHP === selectedClass)?.tenMH ?? selectedClass}</h1>
                 <p className="text-xs text-gray-500">{filteredDocs.length} tài liệu</p>
               </div>
             </div>

@@ -2,6 +2,7 @@ package com.edusms.config;
 import com.edusms.entity.*;
 import com.edusms.repository.*;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -12,6 +13,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 @Configuration
+@ConditionalOnProperty(name = "app.seed.default-enabled", havingValue = "true", matchIfMissing = true)
 public class DataInitializer {
     @Bean
     CommandLineRunner init(UserRepository userRepo, FacultyRepository facultyRepo,
